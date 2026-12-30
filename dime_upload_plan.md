@@ -32,7 +32,7 @@ Names and pins cannot decide a match. In the export of 2026-12-30 (9,128 project
 2. **Upload** the export ZIP. The server checks its size, files and columns, then converts it with the existing importer. Contractor names are dropped here and never stored.
 3. **Preview.** The server compares the result with the database and saves it as a pending upload.
 4. **Review.** A maintainer sees the summary, moved pins and flags, then approves or rejects with a reason.
-5. **Apply.** Approval writes all changes in one transaction. If the database has changed since the preview, the approval is refused and the preview is rebuilt.
+5. **Apply.** Approval writes all changes in one transaction. If the database has changed since the preview, the approval is refused and the preview is rebuilt. It is also refused if another project has since taken one of the upload's IDs.
 6. **Log.** The upload appears in the public log.
 7. **Undo.** A maintainer can restore the old values. This is refused if a later upload changed the same projects. An added project that already has captures is kept.
 

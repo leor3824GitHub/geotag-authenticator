@@ -262,6 +262,26 @@ def test_an_outdated_preview_is_made_again_and_needs_a_new_review(helper, boss):
     assert stored(helper)["name"] == "Synthetic late title"
 
 
+def with_contract(code, contract_id):
+    return export([project(code, f"Synthetic {code}")], [component(code, 15.5, 121.0, contract=contract_id)],
+                  [contract(contract_id)])
+
+
+@pytest.mark.parametrize("second", [
+    with_contract("UP-2", "UP-1"),  # its contract ID is the first one's project code
+    with_contract("C-FIRST", "C-2"),  # its project code is the first one's contract ID
+    with_contract("up-1", "C-2"),  # the same project code in another case
+])
+def test_ids_that_conflict_since_the_upload_are_refused(helper, boss, second):
+    first, late = sent(helper, with_contract("UP-1", "C-FIRST")), sent(helper, second)
+    assert act(boss, first, "approve").status_code == 200
+    assert code_of(act(boss, late, "approve")) == (409, "id_conflict")
+    preview = boss.get(f"/v1/uploads/{late}").json()
+    assert (preview["state"], preview["revision"]) == ("PENDING", 1)
+    assert stored(helper, preview["changes"][0]["contract_id"]) is None
+    assert act(boss, late, "reject").status_code == 200
+
+
 def test_two_approvals_at_once_apply_once(helper, boss):
     number = sent(helper, one())
     with ThreadPoolExecutor(2) as threads:

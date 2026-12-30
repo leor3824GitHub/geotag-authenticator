@@ -244,7 +244,12 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
                 changes, counts = find_changes(store.get_project_records(conn), incoming)
                 store.replace_changes(conn, upload_id, changes, upload["unchanged"] + counts["unchanged"])
             elif upload["revision"] == body.revision:
-                store.save_projects(conn, store.get_new_values(conn, upload_id))
+                incoming = store.get_new_values(conn, upload_id)
+                try:  # again, because another upload may have brought in one of these IDs since
+                    dime.check_ids(incoming, store.get_project_records(conn))
+                except dime.ExportError:
+                    raise api_error(409, "id_conflict", "Another project now uses one of the IDs in this upload, so it cannot be approved.")
+                store.save_projects(conn, incoming)
                 store.set_upload_state(conn, upload_id, "APPROVED", account["id"])
                 return describe(find(conn, upload_id))
         if stale:
