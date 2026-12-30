@@ -105,3 +105,53 @@ class CautionBox extends StatelessWidget {
     child: IconLine(Icons.warning_amber_rounded, text, isCaution: true),
   );
 }
+
+/// One project in a list, on its own tinted card so that long names do not run together.
+class ProjectTile extends StatelessWidget {
+  const ProjectTile({
+    super.key,
+    required this.mark,
+    required this.name,
+    required this.details,
+    required this.onTap,
+    this.maxLines,
+    this.trailing,
+  });
+
+  final Widget mark;
+  final String name;
+  final String details;
+  final VoidCallback onTap;
+  final int? maxLines;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: context.colors.ground,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        minLeadingWidth: 22,
+        horizontalTitleGap: 10,
+        leading: mark,
+        title: Text(
+          name,
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        subtitle: details.isEmpty
+            ? null
+            : Padding(padding: const EdgeInsets.only(top: 2), child: Text(details)),
+        trailing: trailing,
+        onTap: onTap,
+      ),
+    ),
+  );
+}
