@@ -1,5 +1,6 @@
 cryptography==51.0.1
 fastapi==0.170.4
+google-auth[requests]==2.63.7
 ImageHash==5.0.3
 Pillow==13.0.0
 psycopg[binary,pool]==3.3.11

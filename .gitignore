@@ -5,5 +5,8 @@ __pycache__/
 .venv/
 .claude/settings.local.json
 
+# Service account keys
+secrets/
+
 # Local copies of external datasets (e.g. Project DIME exports). Upstream terms apply: never commit.
 data/

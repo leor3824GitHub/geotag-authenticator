@@ -51,13 +51,14 @@ A project can also get a status from several people's reports. It is `CORROBORAT
 | Count each phone once when several people report on a project | Say who took a photo |
 | Collect evidence for people to review | Decide whether a project is complete, well built or lawful |
 
-**Current limits.** The phone integrity check (Play Integrity) is not built, so every capture is labeled as coming from an unchecked phone, and its photo and location could have been faked. The app has not been field-tested, there is no iPhone version, and the server does not limit how many requests it accepts. Treat it as a working prototype, not as proof. [SECURITY.md](SECURITY.md) lists the known limitations.
+**Current limits.** The phone integrity check (Play Integrity) is built but not yet tried with Google's real service. Until a server and app are [set up for it](mobile/README.md#play-integrity), every capture is labeled as coming from an unchecked phone, and its photo and location could have been faked. The app has not been field-tested, and there is no iPhone version. Treat it as a working prototype, not as proof. [SECURITY.md](SECURITY.md) lists the known limitations.
 
 ### Privacy
 
 - The server compares photos and then discards them. It keeps only their fingerprints, so a lookup shows a capture's details but not the photo.
 - Phones are identified by a hash of their signing key. No name, account or phone number is asked for, and the phone's identifier is never shown publicly.
 - **Anyone with a capture's code can see its exact location and time.** A project's public list shows its captures' codes, so do not capture a place you want to keep private.
+- Where the phone integrity check is on, the app asks Google Play for a token and the server has Google decode it. The token carries a fingerprint of the capture's details, not the photo or location.
 - The app asks for your location only when you use it. Searching nearby sends a position rounded to about 1 km.
 
 ## Quick start
@@ -71,7 +72,7 @@ docker compose run --build --rm test     # run the tests
 
 The bundled projects are synthetic. Local development runs with `ATTESTATION_MODE=dev`, so captures are labeled `MOCK_DEV` or `UNAVAILABLE` and never count toward a project's public status.
 
-The backend and web verifier work. The Android [capture app](mobile/README.md) is built but not yet field-tested, and device attestation is not built. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
+The backend and web verifier work. The Android [capture app](mobile/README.md) is built but not yet field-tested, and its device attestation has not been tried with real credentials. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
 
 ## Project data
 

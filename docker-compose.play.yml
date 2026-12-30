@@ -1,0 +1,15 @@
+# Check phones with Play Integrity, instead of labeling every capture as unchecked. See mobile/README.md.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.play.yml up --build api
+#
+# PLAY_INTEGRITY_KEY_FILE in .env is the path of the service account's JSON key. Never commit that file.
+services:
+  api:
+    environment:
+      ATTESTATION_MODE: play_integrity
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/play_integrity_key
+    secrets: [play_integrity_key]
+
+secrets:
+  play_integrity_key:
+    file: ${PLAY_INTEGRITY_KEY_FILE:?Set it to the path of the service account key}

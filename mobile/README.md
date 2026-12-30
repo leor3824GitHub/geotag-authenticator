@@ -14,6 +14,21 @@ flutter run --dart-define=API_BASE_URL=http://localhost:8000
 
 Release builds need an `https://` address in `API_BASE_URL` and refuse phones without hardware-backed keys.
 
+## Play Integrity
+
+Without this, captures are labeled as coming from an unchecked phone and never count toward a project's status. It needs a Google Play developer account. Not yet tried with real credentials.
+
+1. In Play Console, create the app with the application ID in `android/app/build.gradle.kts`, and link a Google Cloud project to it in its Play Integrity settings. Enable the Play Integrity API in that Cloud project.
+2. In the Cloud project, create a service account and a JSON key for it. Keep the key outside this repository, or in the git-ignored `secrets/` folder.
+3. Set `PLAY_INTEGRITY_KEY_FILE` in the repository's `.env` to the key's path, and start the server with `docker compose -f docker-compose.yml -f docker-compose.play.yml up --build api`. It stops at startup when the key is missing. If you changed the application ID, also pass `ANDROID_PACKAGE` to the server.
+4. Build the app with your own release signing key and the project's **number**, then upload it to a test track in Play Console and install it from there:
+
+   ```bash
+   flutter build appbundle --dart-define=API_BASE_URL=https://... --dart-define=PLAY_CLOUD_PROJECT=123456789012
+   ```
+
+**Only the app that Google Play distributes can pass.** With the number set, a copy built or signed elsewhere is recognized as changed, and the server refuses its captures. Leave the number out of such builds, and they are labeled as unchecked instead. The project number is not a secret; the service account key is.
+
 ## Test
 
 ```bash
@@ -31,6 +46,7 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 | `lib/manifest.dart` | The signed manifest; must match `backend/manifest.py` |
 | `lib/capture_queue.dart` | Signing, private storage, sending and retries |
 | `lib/device_trust.dart` | Interface to each platform's signing key and attestation |
+| `android/.../PlayIntegrity.kt` | Google Play's check of the phone and app |
 | `lib/api.dart` | Server calls |
 | `lib/language.dart` | Filipino text, and the languages the app supports |
 | `lib/home_screen.dart` | The two tabs and the camera button |

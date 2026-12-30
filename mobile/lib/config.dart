@@ -6,6 +6,10 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: kReleaseMode ? '' : 'http://10.0.2.2:8000',
 );
 
+/// The number of the Google Cloud project that checks this app with Play Integrity. 0 means no check, and the
+/// server labels the captures as unchecked.
+const playCloudProject = int.fromEnvironment('PLAY_CLOUD_PROJECT');
+
 /// The server rejects less accurate captures.
 const maxAccuracyM = 50.0;
 
