@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'api.dart';
 import 'capture_queue.dart';
@@ -12,9 +13,13 @@ import 'device_trust.dart';
 import 'language.dart';
 import 'location.dart';
 import 'manifest.dart';
+import 'project_choice.dart';
+import 'project_match.dart';
+import 'project_picker.dart';
+import 'saved_projects.dart';
 
 /// A photo that has been taken but not signed yet.
-typedef _Shot = ({File photo, Position position, DateTime takenAt, String? nonce});
+typedef _Shot = ({File photo, Position position, DateTime takenAt, Nonce? nonce});
 
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({
@@ -22,15 +27,17 @@ class CaptureScreen extends StatefulWidget {
     required this.api,
     required this.queue,
     required this.trust,
-    required this.contractId,
-    required this.projectName,
+    required this.saved,
+    required this.target,
   });
 
   final Api api;
   final CaptureQueue queue;
   final DeviceTrust trust;
-  final String? contractId;
-  final String? projectName;
+  final SavedProjects saved;
+
+  /// Null when the camera was opened without a project. The person may then choose one here.
+  final CaptureTarget? target;
 
   @override
   State<CaptureScreen> createState() => _CaptureScreenState();
@@ -45,10 +52,12 @@ class _CaptureScreenState extends State<CaptureScreen> {
   StreamSubscription<Position>? _positions;
   Position? _position;
   DateTime? _positionAt;
-  ({String value, DateTime at})? _nonce;
+  Nonce? _nonce;
   bool _requestingNonce = false;
   String? _problem; // in English; translated when shown
   _Shot? _shot;
+  late CaptureTarget? _target = widget.target;
+  List<Project> _saved = const [];
   Report? _report;
   bool _starting = false;
   bool _busy = false;
@@ -63,6 +72,12 @@ class _CaptureScreenState extends State<CaptureScreen> {
     });
     _refreshNonce();
     _start();
+    _loadSaved();
+  }
+
+  Future<void> _loadSaved() async {
+    final saved = await widget.saved.load();
+    if (mounted && saved != null) setState(() => _saved = saved.projects);
   }
 
   @override
@@ -147,24 +162,70 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final isRecent = nonce != null && DateTime.now().difference(nonce.at) < const Duration(minutes: 2);
     if (_requestingNonce || _shot != null || isRecent) return;
     _requestingNonce = true;
+    final projectId = _target?.id;
     try {
       final requestedAt = DateTime.now();
       final value = await widget.api.requestNonce(
         deviceIdHash: await widget.trust.deviceIdHash(),
-        contractId: widget.contractId,
+        contractId: projectId,
       );
-      _nonce = (value: value, at: requestedAt);
+      _nonce = (value: value, at: requestedAt, projectId: projectId);
     } on Exception {
       // No nonce: the capture will be an offline one.
     } finally {
       _requestingNonce = false;
     }
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (_dropUnusableNonce()) await _refreshNonce(); // the project changed while waiting
   }
 
-  String? get _usableNonce {
+  /// True when there was a nonce, but for another project.
+  bool _dropUnusableNonce() {
+    if (_nonce?.worksFor(_target?.id) ?? true) return false;
+    _nonce = null;
+    return true;
+  }
+
+  Nonce? get _usableNonce {
     final nonce = _nonce;
-    return nonce != null && DateTime.now().difference(nonce.at) < nonceLifetime ? nonce.value : null;
+    final isUsable =
+        nonce != null && nonce.worksFor(_target?.id) && DateTime.now().difference(nonce.at) < nonceLifetime;
+    return isUsable ? nonce : null;
+  }
+
+  /// Only ever called after a tap: a wrong project would put evidence in the wrong place.
+  void _choose(CaptureTarget? target) {
+    if (target?.id == _target?.id) return;
+    setState(() {
+      _target = target;
+      _report = null; // it described another project
+      _dropUnusableNonce();
+    });
+    _refreshNonce();
+  }
+
+  Future<void> _pickProject() async {
+    final position = _shot?.position ?? _position;
+    final picked = await showModalBottomSheet<Picked>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ProjectPicker(
+        api: widget.api,
+        saved: _saved,
+        here: position == null ? null : LatLng(position.latitude, position.longitude),
+        hasProject: _target != null,
+      ),
+    );
+    if (picked != null && mounted) _choose(picked.target);
+  }
+
+  /// The saved projects at this place, or where the photo was taken.
+  List<Project> get _suggestions {
+    final position = _shot?.position ?? (_locationProblem == null ? _position : null);
+    if (_target != null || position == null || position.isMocked) return const [];
+    return projectsAt(LatLng(position.latitude, position.longitude), position.accuracy, _saved);
   }
 
   /// Why a photo cannot be taken now, as English text and its values, or null when it can.
@@ -199,6 +260,15 @@ class _CaptureScreenState extends State<CaptureScreen> {
     }
   }
 
+  /// A new nonce cannot rescue a photo that was already taken, so after a change of project the photo may
+  /// only be sent as an offline capture.
+  bool _keepsNonce(_Shot shot) => shot.nonce?.worksFor(_target?.id) ?? true;
+
+  void _retake() {
+    setState(_discardShot);
+    _refreshNonce();
+  }
+
   void _discardShot() {
     final shot = _shot;
     _shot = null;
@@ -213,8 +283,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
       await widget.queue.add(
         shot.photo,
         CaptureDetails(
-          contractId: widget.contractId,
-          nonce: shot.nonce,
+          contractId: _target?.id,
+          nonce: _keepsNonce(shot) ? shot.nonce?.value : null,
           capturedAt: shot.takenAt,
           latitude: shot.position.latitude,
           longitude: shot.position.longitude,
@@ -237,9 +307,52 @@ class _CaptureScreenState extends State<CaptureScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.projectName ?? widget.contractId ?? context.t('No contract ID'))),
+    appBar: AppBar(title: Text(context.t('Camera'))),
     body: SafeArea(child: _shot == null ? _buildCamera() : _buildReview(_shot!)),
   );
+
+  Widget _buildProject() {
+    final style = Theme.of(context).textTheme.titleMedium;
+    if (_target case final target?) {
+      return Row(
+        children: [
+          Expanded(child: Text(target.name ?? context.t('Contract ID {id}', {'id': target.id}), style: style)),
+          TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Change'))),
+        ],
+      );
+    }
+    final suggestions = _suggestions;
+    if (suggestions.length == 1) {
+      final project = suggestions.single;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.t('Are you at {project}?', {'project': project.name}), style: style),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: _busy ? null : () => _choose((id: project.code, name: project.name)),
+                child: Text(context.t('Yes')),
+              ),
+              TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Choose another'))),
+            ],
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            suggestions.isEmpty ? context.t('No project chosen') : context.t('Several projects are here.'),
+            style: style,
+          ),
+        ),
+        TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Choose project'))),
+      ],
+    );
+  }
 
   Widget _buildCamera() {
     final camera = _camera;
@@ -258,6 +371,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _buildProject(),
+              const SizedBox(height: 8),
               Text(context.t(locationText, values)),
               if (_position?.isMocked ?? false)
                 Text(context.t('This phone is reporting a simulated location. The capture will be labeled.')),
@@ -282,7 +397,16 @@ class _CaptureScreenState extends State<CaptureScreen> {
       ConstrainedBox(constraints: const BoxConstraints(maxHeight: 360), child: Image.file(shot.photo)),
       const SizedBox(height: 16),
       Text(context.t('Retake the photo if it shows faces or license plates.')),
-      if (widget.contractId != null) ...[
+      const SizedBox(height: 16),
+      _buildProject(),
+      if (!_keepsNonce(shot))
+        Text(
+          context.t(
+            'The project changed after the photo was taken. Retake the photo, or send this one as an offline '
+            'capture, which is lower trust.',
+          ),
+        ),
+      if (_target != null) ...[
         const SizedBox(height: 16),
         Text(context.t('What did you see? (optional)'), style: Theme.of(context).textTheme.titleMedium),
         RadioGroup<Report>(
@@ -304,7 +428,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
       const SizedBox(height: 16),
       FilledButton(onPressed: _busy ? null : _save, child: Text(context.t('Sign and send'))),
       TextButton(
-        onPressed: _busy ? null : () => setState(_discardShot),
+        onPressed: _busy ? null : _retake,
         child: Text(context.t('Retake')),
       ),
     ],

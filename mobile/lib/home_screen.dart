@@ -70,8 +70,8 @@ class _HomeScreenState extends State<HomeScreen> {
           api: widget.api,
           queue: widget.queue,
           trust: widget.trust,
-          contractId: target?.id,
-          projectName: target?.name,
+          saved: widget.saved,
+          target: target,
         ),
       ),
     );

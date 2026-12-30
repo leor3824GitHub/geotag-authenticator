@@ -81,7 +81,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Take photo'));
     await settle(tester);
     final camera = tester.widget<CaptureScreen>(find.byType(CaptureScreen));
-    expect((camera.contractId, camera.projectName), ('P-near', 'Synthetic P-near'));
+    expect((camera.target!.id, camera.target!.name), ('P-near', 'Synthetic P-near'));
   });
 
   testWidgets('says that photos of a project without a pin will not count', (tester) async {
@@ -145,7 +145,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Take photo'));
     await settle(tester);
-    expect(tester.widget<CaptureScreen>(find.byType(CaptureScreen)).contractId, 'P-far');
+    expect(tester.widget<CaptureScreen>(find.byType(CaptureScreen)).target!.id, 'P-far');
   });
 
   testWidgets('with nothing saved, says so and can try again', (tester) async {
@@ -190,6 +190,6 @@ void main() {
     await open(tester, FakeServer());
     await tester.tap(find.text('Camera'));
     await settle(tester);
-    expect(tester.widget<CaptureScreen>(find.byType(CaptureScreen)).contractId, isNull);
+    expect(tester.widget<CaptureScreen>(find.byType(CaptureScreen)).target, isNull);
   });
 }

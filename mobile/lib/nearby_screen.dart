@@ -215,10 +215,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
   Future<void> _enterId() async {
     final target = await showDialog<CaptureTarget>(
       context: context,
-      builder: (_) => ContractIdDialog(
+      builder: (context) => ContractIdDialog(
         find: widget.api.findProjects,
         pattern: contractIdPattern,
         savedProjects: () async => (await widget.saved.load())?.projects ?? const [],
+        action: context.t('Open camera'),
       ),
     );
     if (target != null) widget.onTakePhoto(target);

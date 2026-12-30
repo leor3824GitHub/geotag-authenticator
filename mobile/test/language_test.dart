@@ -17,6 +17,7 @@ Set<String> appText() {
     'my_photos_screen',
     'filter_sheet',
     'project_choice',
+    'project_picker',
     'location',
     'capture_screen',
     'manifest',

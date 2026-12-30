@@ -18,7 +18,7 @@ import 'capture_queue_test.dart' show FakeTrust;
 
 export 'capture_queue_test.dart' show FakeTrust, accepted, refused;
 
-Map<String, Object?> project(String code, {String? name, double? lat = 14.6, double lon = 121, String? contract, int photos = 0, String? note}) => {
+Map<String, Object?> project(String code, {String? name, double? lat = 14.6, double lon = 121, String? contract, int photos = 0, String? note, double? area = 100}) => {
   'contract_id': code,
   'name': name ?? 'Synthetic $code',
   'source_contract_id': contract,
@@ -30,6 +30,7 @@ Map<String, Object?> project(String code, {String? name, double? lat = 14.6, dou
   'latitude': lat,
   'longitude': lat == null ? null : lon,
   'location_note': note,
+  'geofence_m': area,
   'capture_count': photos,
 };
 

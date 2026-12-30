@@ -1,6 +1,6 @@
 # Map-first UI plan
 
-**Status:** proposed on 2026-12-30. Phases 1 to 4 are built. Phase 5 is not.
+**Status:** proposed on 2026-12-30. All five phases are built. The field test is next.
 
 People should start from "what is being built near me?", not from an ID they have to type. This plan makes the web verifier and the phone app open on a map of projects, using the locally imported Project DIME export.
 

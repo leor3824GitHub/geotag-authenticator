@@ -1,5 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 from conftest import Device, make_photo
+
+# The phone's tests read this file too.
+GEOFENCE = json.loads(Path(__file__).with_name("geofence_v1.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -86,6 +92,12 @@ def test_geofence_boundary_includes_accuracy(submit):
     outside = submit(lat_e7=145_000_000 + 10_050).json()["capture"]
     assert 100 < inside["distance_m"] < 110 < outside["distance_m"] < 112
     assert (inside["within_geofence"], outside["within_geofence"]) == (True, False)
+
+
+@pytest.mark.parametrize("position", GEOFENCE["positions"], ids=lambda p: p["name"])
+def test_positions_shared_with_the_phone(submit, position):
+    fields = {name: position[name] for name in ("lat_e7", "lon_e7", "accuracy_mm")}
+    assert submit(**fields).json()["capture"]["within_geofence"] is position["within"]
 
 
 def test_discrepancy_needs_two_devices(submit, consensus):

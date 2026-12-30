@@ -27,7 +27,7 @@ void main() {
     final server = FakeServer(projects: [road]);
     await enter(tester, server);
     expect(server.to('/v1/projects').first.toString(), 'http://server/v1/projects?id=26XX0001');
-    expect((camera(tester).contractId, camera(tester).projectName), ('P-1', 'Synthetic road'));
+    expect((camera(tester).target!.id, camera(tester).target!.name), ('P-1', 'Synthetic road'));
   });
 
   testWidgets('several matches ask which project', (tester) async {
@@ -35,7 +35,7 @@ void main() {
     expect(find.byType(CaptureScreen), findsNothing);
     await tester.tap(option('Synthetic bridge'));
     await settle(tester);
-    expect(camera(tester).contractId, 'P-2');
+    expect(camera(tester).target!.id, 'P-2');
   });
 
   testWidgets('closing the choice does not open the camera', (tester) async {
@@ -54,14 +54,14 @@ void main() {
 
   testWidgets('offline keeps an unknown ID as typed', (tester) async {
     await enter(tester, FakeServer(projects: null));
-    expect((camera(tester).contractId, camera(tester).projectName), ('26XX0001', null));
+    expect((camera(tester).target!.id, camera(tester).target!.name), ('26XX0001', null));
   });
 
   testWidgets('offline finds a saved project by its code', (tester) async {
     final server = FakeServer(projects: null);
     await server.saved.replace([Project.fromJson(road)]);
     await enter(tester, server, 'p-1');
-    expect((camera(tester).contractId, camera(tester).projectName), ('P-1', 'Synthetic road'));
+    expect((camera(tester).target!.id, camera(tester).target!.name), ('P-1', 'Synthetic road'));
   });
 
   testWidgets('offline, a saved contract ID may still mean a project that is not saved', (tester) async {
@@ -71,6 +71,6 @@ void main() {
     expect(option('Synthetic road'), findsOneWidget);
     await tester.tap(option('Another project on this contract'));
     await settle(tester);
-    expect((camera(tester).contractId, camera(tester).projectName), ('26XX0001', null));
+    expect((camera(tester).target!.id, camera(tester).target!.name), ('26XX0001', null));
   });
 }

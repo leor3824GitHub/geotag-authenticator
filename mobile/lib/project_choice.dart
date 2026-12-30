@@ -32,11 +32,14 @@ typedef CaptureTarget = ({String id, String? name});
 
 /// Takes the contract ID from a billboard. Closes with the project, or with the ID as typed when offline.
 class ContractIdDialog extends StatefulWidget {
-  const ContractIdDialog({super.key, required this.find, required this.pattern, required this.savedProjects});
+  const ContractIdDialog({super.key, required this.find, required this.pattern, required this.savedProjects, required this.action});
 
   final Future<List<Project>> Function(String id) find;
   final RegExp pattern;
   final Future<List<Project>> Function() savedProjects;
+
+  /// The label of the button that accepts the ID.
+  final String action;
 
   @override
   State<ContractIdDialog> createState() => _ContractIdDialogState();
@@ -117,7 +120,7 @@ class _ContractIdDialogState extends State<ContractIdDialog> {
     ),
     actions: [
       TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t('Cancel'))),
-      FilledButton(onPressed: _checking ? null : _submit, child: Text(context.t('Open camera'))),
+      FilledButton(onPressed: _checking ? null : _submit, child: Text(widget.action)),
     ],
   );
 }

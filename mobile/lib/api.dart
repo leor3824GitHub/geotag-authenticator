@@ -51,6 +51,7 @@ class Project {
     this.infraTypes = const [],
     this.location,
     this.locationNote,
+    this.geofenceM,
     this.photoCount = 0,
   });
 
@@ -66,6 +67,7 @@ class Project {
     infraTypes: [...?(json['infra_types'] as List?)?.cast<String>()],
     location: json['latitude'] == null ? null : _point(json),
     locationNote: json['location_note'] as String?,
+    geofenceM: (json['geofence_m'] as num?)?.toDouble(),
     photoCount: json['capture_count'] as int? ?? 0,
   );
 
@@ -82,6 +84,9 @@ class Project {
   /// Null when the source gives no usable location.
   final LatLng? location;
   final String? locationNote;
+
+  /// Radius of the project's area, in metres.
+  final double? geofenceM;
   final int photoCount;
 
   String get place => cities.isEmpty ? province ?? region ?? '' : cities.join('; ');
@@ -98,6 +103,7 @@ class Project {
     'latitude': location?.latitude,
     'longitude': location?.longitude,
     'location_note': locationNote,
+    'geofence_m': geofenceM,
     'capture_count': photoCount,
   };
 }

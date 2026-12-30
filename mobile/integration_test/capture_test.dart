@@ -47,4 +47,25 @@ void main() {
     );
     expect(find.textContaining('Offline capture'), findsNothing);
   });
+
+  testWidgets('suggests the project at this place, and links it after one tap', (tester) async {
+    await app.main();
+    await waitFor(tester, () => find.textContaining('nearest first').evaluate().isNotEmpty, 'the projects nearby');
+    await tester.tap(find.byIcon(Icons.photo_camera));
+    await waitFor(tester, () => find.textContaining('Are you at').evaluate().isNotEmpty, 'the suggestion');
+    await tester.tap(find.text('Yes'));
+    final shutter = find.widgetWithText(FilledButton, 'Take photo');
+    await waitFor(tester, () => find.textContaining('No connection').evaluate().isEmpty, 'the nonce');
+    await tester.tap(shutter);
+    await waitFor(tester, () => find.text('Sign and send').evaluate().isNotEmpty, 'the review');
+    expect(find.text('What did you see? (optional)'), findsOneWidget); // only shown with a project
+    await tester.ensureVisible(find.text('Sign and send'));
+    await tester.tap(find.text('Sign and send'));
+    await waitFor(
+      tester,
+      () => find.textContaining(RegExp(r'^VT-')).evaluate().length > 1,
+      'the second verification code',
+    );
+    expect(find.textContaining('Offline capture'), findsNothing);
+  });
 }

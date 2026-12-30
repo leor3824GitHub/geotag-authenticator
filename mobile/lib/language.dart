@@ -152,6 +152,18 @@ const filipino = {
   'No connection to the server. This will be an offline capture, which is lower trust.':
       'Walang connection sa server. Magiging offline capture ito, na mas mababa ang tiwala.',
   'Take photo': 'Kunan ng photo',
+  'Are you at {project}?': 'Nasa {project} ka ba?',
+  'Yes': 'Oo',
+  'Choose another': 'Pumili ng iba',
+  'Several projects are here.': 'Maraming project dito.',
+  'No project chosen': 'Walang napiling project',
+  'Change': 'Palitan',
+  'Choose': 'Piliin',
+  'Continue without a project': 'Magpatuloy nang walang project',
+  'The project changed after the photo was taken. Retake the photo, or send this one as an offline '
+          'capture, which is lower trust.':
+      'Pinalitan ang project matapos kunan ang photo. Kunan ulit ang photo, o ipadala ito bilang offline capture, '
+      'na mas mababa ang tiwala.',
   'Retake the photo if it shows faces or license plates.':
       'Kunan ulit ang photo kung may makikitang mukha o plaka ng sasakyan.',
   'What did you see? (optional)': 'Ano ang nakita mo? (optional)',
