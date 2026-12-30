@@ -24,11 +24,16 @@ Future<PinnedProject?> chooseProject(BuildContext context, String title, List<Pi
     );
 
 extension Pinned on Project {
-  PinnedProject get pinned => (code: code, name: name, hasPhotos: photoCount > 0);
+  PinnedProject get pinned => (code: code, name: name, hasPhotos: hasPhotos);
+  CaptureTarget get target => (id: code, name: name, noLocation: location == null);
+
+  /// In English; translated when shown.
+  String get noLocationText => locationNote == 'doubtful' ? 'Location doubtful' : 'No usable location';
 }
 
 /// What to photograph: a project code, or a contract ID that could not be checked and so has no name.
-typedef CaptureTarget = ({String id, String? name});
+/// Photos of a project without a usable location never count toward a public status, so say so.
+typedef CaptureTarget = ({String id, String? name, bool noLocation});
 
 /// Takes the contract ID from a billboard. Closes with the project, or with the ID as typed when offline.
 class ContractIdDialog extends StatefulWidget {
@@ -87,8 +92,8 @@ class _ContractIdDialogState extends State<ContractIdDialog> {
       if (checked && matches.isEmpty) _error = 'No project has this contract ID.';
     });
     if (_error != null) return;
-    if (matches.isEmpty) return Navigator.of(context).pop<CaptureTarget>((id: id, name: null));
-    if (checked && matches.length == 1) return _close(matches.single.pinned);
+    if (matches.isEmpty) return _close((id: id, name: null, noLocation: false));
+    if (checked && matches.length == 1) return _close(matches.single.target);
     final PinnedProject other = (code: id, name: context.t('Another project on this contract'), hasPhotos: false);
     final chosen = await chooseProject(
       context,
@@ -96,12 +101,11 @@ class _ContractIdDialogState extends State<ContractIdDialog> {
       [for (final p in matches) p.pinned, if (!checked) other],
     );
     if (!mounted || chosen == null) return;
-    if (chosen == other) return Navigator.of(context).pop<CaptureTarget>((id: id, name: null));
-    _close(chosen);
+    if (chosen == other) return _close((id: id, name: null, noLocation: false));
+    _close(matches.firstWhere((p) => p.code == chosen.code).target);
   }
 
-  void _close(PinnedProject project) =>
-      Navigator.of(context).pop<CaptureTarget>((id: project.code, name: project.name));
+  void _close(CaptureTarget target) => Navigator.of(context).pop(target);
 
   @override
   Widget build(BuildContext context) => AlertDialog(

@@ -5,6 +5,10 @@ import 'package:latlong2/latlong.dart';
 /// A coordinate rounded to about 1 km. Send only these to the server, whose access logs record them.
 String roundedDegrees(double degrees) => degrees.toStringAsFixed(2);
 
+/// The rounded place itself, for a view that is sent or that loads map images.
+LatLng roundedPlace(LatLng place) =>
+    LatLng(double.parse(roundedDegrees(place.latitude)), double.parse(roundedDegrees(place.longitude)));
+
 /// Part of the map, rounded outward to about 1 km.
 class MapArea {
   const MapArea._(this.west, this.south, this.east, this.north);

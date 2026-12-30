@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -41,6 +42,8 @@ class FakeServer {
   List<Map<String, Object?>>? projects;
   Map<String, Object?> map = {'pins': <Object>[], 'clusters': <Object>[]};
   final requests = <Uri>[];
+  bool mapFails = false;
+  Completer<void>? holdLookup;
   final saved = MemorySaved();
   final location = FakeLocation();
   late CaptureQueue queue;
@@ -51,7 +54,9 @@ class FakeServer {
     requests.add(request.url);
     final found = projects;
     if (found == null || request.method != 'GET') throw const SocketException('offline');
+    if (mapFails && request.url.path == '/v1/project-map') throw const SocketException('offline');
     final id = request.url.queryParameters['id']?.toLowerCase();
+    if (id != null) await holdLookup?.future;
     final listed = [
       for (final p in found)
         if (id == null || '${p['contract_id']}'.toLowerCase() == id || '${p['source_contract_id']}'.toLowerCase() == id) p,

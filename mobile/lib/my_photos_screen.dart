@@ -9,34 +9,52 @@ import 'language.dart';
 import 'project_choice.dart';
 
 /// The photos taken on this phone, with their codes.
-class MyPhotosScreen extends StatelessWidget {
+class MyPhotosScreen extends StatefulWidget {
   const MyPhotosScreen({super.key, required this.api, required this.queue, required this.onSend});
 
   final Api api;
   final CaptureQueue queue;
   final VoidCallback onSend;
 
-  Future<void> _chooseProject(BuildContext context, QueuedCapture capture) async {
+  @override
+  State<MyPhotosScreen> createState() => _MyPhotosScreenState();
+}
+
+class _MyPhotosScreenState extends State<MyPhotosScreen> {
+  bool _choosing = false;
+
+  Future<void> _chooseProject(QueuedCapture capture) async {
+    if (_choosing) return;
+    setState(() => _choosing = true);
+    try {
+      await _askProject(capture);
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+  }
+
+  Future<void> _askProject(QueuedCapture capture) async {
     void say(String message) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.t(message))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.t(message))));
     }
 
     final List<Project> projects;
     try {
-      projects = await api.findProjects(capture.contractId!);
+      projects = await widget.api.findProjects(capture.contractId!);
     } on Exception {
       return say('The projects could not be loaded. Check your connection.');
     }
-    if (!context.mounted) return;
+    // The person may have opened the camera or removed the capture meanwhile.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true) || !widget.queue.canChooseProject(capture)) return;
     final chosen = await chooseProject(
       context,
       context.t('This contract covers several projects. Choose the one you photographed.'),
       [for (final p in projects) p.pinned],
     );
-    if (chosen == null || !capture.needsProject) return;
+    if (chosen == null || !widget.queue.canChooseProject(capture)) return;
     try {
-      await queue.chooseProject(capture, chosen.code);
-      onSend();
+      await widget.queue.chooseProject(capture, chosen.code);
+      widget.onSend();
     } on Exception {
       say('The photo could not be signed and saved. Check free storage and try again.');
     }
@@ -45,6 +63,7 @@ class MyPhotosScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final MyPhotosScreen(:queue, :onSend) = widget;
     return ListenableBuilder(
       listenable: queue,
       builder: (context, _) {
@@ -67,7 +86,7 @@ class MyPhotosScreen extends StatelessWidget {
               _CaptureTile(
                 capture: capture,
                 queue: queue,
-                onChooseProject: () => unawaited(_chooseProject(context, capture)),
+                onChooseProject: _choosing ? null : () => unawaited(_chooseProject(capture)),
               ),
             const SizedBox(height: 32),
             Text(
@@ -81,7 +100,8 @@ class MyPhotosScreen extends StatelessWidget {
             Text(
               context.t(
                 'Map images come from OpenStreetMap, which can tell roughly which area you are viewing. '
-                'This phone keeps the last list of projects near you for use without a connection.',
+                'This phone keeps the last list of projects near you, and map images you viewed, for use without a '
+                'connection.',
               ),
               style: text.bodySmall,
             ),
@@ -105,7 +125,7 @@ class _CaptureTile extends StatelessWidget {
 
   final QueuedCapture capture;
   final CaptureQueue queue;
-  final VoidCallback onChooseProject;
+  final VoidCallback? onChooseProject;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +162,7 @@ class _CaptureTile extends StatelessWidget {
           : IconButton(
               tooltip: context.t('Remove from this phone'),
               icon: const Icon(Icons.close),
-              onPressed: () => queue.remove(capture),
+              onPressed: queue.isSigning(capture) ? null : () => queue.remove(capture),
             ),
       onTap: capture.state == CaptureState.sent ? () => _showCode(context, capture.receipt!) : null,
     );

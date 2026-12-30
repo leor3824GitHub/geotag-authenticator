@@ -66,10 +66,11 @@ const filipino = {
   'This contract covers several projects. Choose the one you photographed.':
       'Maraming project ang sakop ng contract na ito. Piliin ang kinunan mo ng photo.',
   'Map images come from OpenStreetMap, which can tell roughly which area you are viewing. '
-          'This phone keeps the last list of projects near you for use without a connection.':
+          'This phone keeps the last list of projects near you, and map images you viewed, for use without a '
+          'connection.':
       'Galing sa OpenStreetMap ang mga larawan ng mapa, kaya malalaman nito kung anong lugar, humigit-kumulang, '
       'ang tinitingnan mo. Itinatago ng phone na ito ang huling listahan ng mga project na malapit sa iyo, '
-      'para magamit kahit walang connection.',
+      'at ang mga larawan ng mapa na tiningnan mo, para magamit kahit walang connection.',
 
   // Nearby
   'Nearby': 'Malapit',
@@ -101,6 +102,9 @@ const filipino = {
   'No connection. These are the projects saved on {date}.':
       'Walang connection. Ito ang mga project na na-save noong {date}.',
   'No project matches.': 'Walang tumugmang project.',
+  'More projects match. Type more words to find yours.':
+      'May iba pang tumutugmang project. Mag-type pa ng mga salita para mahanap ang sa iyo.',
+  'The map could not be loaded. Check your connection.': 'Hindi na-load ang mapa. I-check ang connection mo.',
   'Try again': 'Subukan ulit',
   'Clear search and filters': 'Alisin ang search at mga filter',
   'Show or hide the list': 'Ipakita o itago ang listahan',
@@ -173,7 +177,8 @@ const filipino = {
   'Sign and send': 'I-sign at ipadala',
   'Retake': 'Kunan ulit',
 
-  // Why the server did not accept a capture
+  // Why a capture was not accepted
+  'The photo is no longer on this phone.': 'Wala na sa phone na ito ang photo.',
   'The server did not accept this capture. The app may need an update.':
       'Hindi tinanggap ng server ang capture na ito. Baka kailangang i-update ang app.',
   'No cached project has this contract ID.': 'Walang project sa listahan na may ganitong contract ID.',

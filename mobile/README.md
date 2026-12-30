@@ -22,7 +22,7 @@ flutter test
 flutter test integration_test    # needs a device or emulator, and the running backend
 ```
 
-The integration test needs the app in English, and takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8 14.5` (longitude first). The second test needs that place, because it expects `SAMPLE-0001` to be suggested.
+The integration test needs the app in English, and takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8878 14.4319` (longitude first). The second test needs that place, where the sample seed has `SAMPLE-0001`.
 
 ## Layout
 

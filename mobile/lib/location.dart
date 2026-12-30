@@ -43,7 +43,8 @@ class PhoneLocation implements LocationSource {
       );
       return LatLng(position.latitude, position.longitude);
     } on Exception {
-      if (recent == null) throw const LocationProblem('Your location could not be found. Try again in the open.');
+      final age = recent == null ? null : DateTime.now().difference(recent.timestamp).abs();
+      if (recent == null || age! > const Duration(hours: 1)) throw const LocationProblem('Your location could not be found. Try again in the open.');
       return LatLng(recent.latitude, recent.longitude);
     }
   }

@@ -31,7 +31,7 @@ Set<String> appText() {
     }
   }
   return texts
-    ..addAll(['Sending…', 'Send now', 'Has signed photos', 'No signed photos yet'])
+    ..addAll(['Sending…', 'Send now', 'Has signed photos', 'No signed photos yet', 'The photo is no longer on this phone.'])
     ..remove('GeoTag Capture');
 }
 

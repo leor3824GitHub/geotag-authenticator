@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,7 +31,7 @@ http.Response refused(int status, String code) =>
 void main() {
   late Directory directory;
   late List<String> bodies;
-  late http.Response Function() respond;
+  late FutureOr<http.Response> Function() respond;
   late CaptureQueue queue;
 
   CaptureQueue newQueue() => CaptureQueue(
@@ -42,7 +43,7 @@ void main() {
     FakeTrust(),
   );
 
-  Future<QueuedCapture> addCapture({String? nonce = 'a-nonce-of-enough-length'}) async {
+  Future<QueuedCapture> addCapture({String? nonce = 'a-nonce-of-enough-length', Report? report}) async {
     final photo = await File('${directory.path}/photo.jpg').writeAsBytes([9, 8, 7]);
     return queue.add(
       photo,
@@ -54,6 +55,7 @@ void main() {
         longitude: 120.8,
         accuracyM: 5,
         isMockLocation: false,
+        report: report,
       ),
     );
   }
@@ -161,6 +163,68 @@ void main() {
     respond = () => bodies.length == 2 ? refused(409, 'nonce_invalid') : accepted();
     await queue.sendWaiting();
     expect((capture.state, capture.isOffline, capture.contractId), (CaptureState.sent, true, 'P-2'));
+  });
+
+  test('choosing a project clears the report, which was not about that project', () async {
+    final capture = await addCapture(report: Report.noProject);
+    respond = () => refused(409, 'project_ambiguous');
+    await queue.sendWaiting();
+    expect(capture.fields['report'], 'no_project');
+    await queue.chooseProject(capture, 'P-2');
+    expect((capture.fields['report'], capture.contractId), (null, 'P-2'));
+  });
+
+  test('only one project can be chosen, and the capture stays while it is signed', () async {
+    final capture = await addCapture();
+    respond = () => refused(409, 'project_ambiguous');
+    await queue.sendWaiting();
+    final first = queue.chooseProject(capture, 'P-1');
+    expect(queue.canChooseProject(capture), isFalse);
+    await expectLater(queue.chooseProject(capture, 'P-2'), throwsStateError);
+    await expectLater(queue.remove(capture), throwsStateError);
+    await first;
+    expect(capture.contractId, 'P-1');
+  });
+
+  test('a removed capture does not come back when its project is chosen late', () async {
+    final capture = await addCapture();
+    respond = () => refused(409, 'project_ambiguous');
+    await queue.sendWaiting();
+    await queue.remove(capture);
+    expect(queue.canChooseProject(capture), isFalse);
+    await expectLater(queue.chooseProject(capture, 'P-1'), throwsStateError);
+    expect(Directory('${directory.path}/queue').listSync(), isEmpty);
+  });
+
+  test('a project chosen during an upload is sent in the same run', () async {
+    final first = await addCapture();
+    await addCapture();
+    respond = () async {
+      if (bodies.length == 1) return refused(409, 'project_ambiguous');
+      if (bodies.length == 2) await queue.chooseProject(first, 'P-1');
+      return accepted();
+    };
+    await queue.sendWaiting();
+    expect((first.state, first.contractId, bodies.length), (CaptureState.sent, 'P-1', 3));
+  });
+
+  test('a missing photo does not hold up the captures after it, and can be removed', () async {
+    final broken = await addCapture();
+    final next = await addCapture();
+    queue.photoOf(broken).deleteSync();
+    await queue.sendWaiting();
+    expect((broken.state, broken.error), (CaptureState.rejected, 'The photo is no longer on this phone.'));
+    expect(next.state, CaptureState.sent);
+    await queue.remove(broken);
+  });
+
+  test('a photo left without its record is deleted at the next start, and no other', () async {
+    final capture = await addCapture();
+    final orphan = File('${directory.path}/queue/1-1.jpg')..writeAsBytesSync([1]);
+    queue = newQueue();
+    await queue.load();
+    expect(orphan.existsSync(), isFalse);
+    expect(queue.photoOf(capture).existsSync(), isTrue);
   });
 
   test('other refusals do not offer a project', () async {

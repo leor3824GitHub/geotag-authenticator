@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geotag_capture/api.dart';
 import 'package:geotag_capture/capture_screen.dart';
@@ -51,6 +53,70 @@ void main() {
       expect('$request', isNot(matches(RegExp(r'\d\.\d{3}'))), reason: 'only rounded places leave the phone');
     }
     expect(server.to('/v1/project-map'), isNotEmpty);
+  });
+
+  testWidgets('what is sent and saved is the same anywhere in the same rounded place', (tester) async {
+    Future<(List<String>, List<String>)> from(LatLng position) async {
+      final server = FakeServer(projects: [project('P-a', lat: 14.601, lon: 120.98), project('P-b', lat: 14.599, lon: 120.98)]);
+      server.location
+        ..here = position
+        ..allowed = true;
+      await open(tester, server);
+      final result = ([for (final r in server.requests) '$r'], [for (final p in server.saved.list!.projects) p.code]);
+      await tester.pumpWidget(const SizedBox());
+      return result;
+    }
+
+    final (requests, saved) = await from(const LatLng(14.6049, 120.9849));
+    final (otherRequests, otherSaved) = await from(const LatLng(14.5951, 120.9751));
+    expect(requests.where((r) => r.contains('project-map')), isNotEmpty);
+    expect(otherRequests.toSet(), requests.toSet());
+    expect(otherSaved, saved);
+  });
+
+  testWidgets('a failed map is explained and can be tried again', (tester) async {
+    final server = FakeServer(projects: [near])..mapFails = true;
+    await open(tester, server);
+    expect(find.text('The map could not be loaded. Check your connection.'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Synthetic P-near. No signed photos yet')), findsOneWidget);
+    server.mapFails = false;
+    await tester.tap(find.text('Try again'));
+    await settle(tester);
+    expect(find.text('The map could not be loaded. Check your connection.'), findsNothing);
+  });
+
+  testWidgets('a slow pin lookup does not open its card over the camera', (tester) async {
+    final server = FakeServer()
+      ..holdLookup = Completer()
+      ..map = {
+        'clusters': <Object>[],
+        'pins': [
+          {
+            'latitude': 14.6,
+            'longitude': 121.0,
+            'projects': [
+              {'contract_id': 'P-near', 'name': 'Synthetic P-near', 'has_photos': true},
+            ],
+          },
+        ],
+      };
+    await open(tester, server);
+    await tester.tap(find.bySemanticsLabel(RegExp('Synthetic P-near. Has signed photos')));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.tap(find.text('Camera'));
+    await settle(tester);
+    server.holdLookup!.complete();
+    await settle(tester);
+    expect(find.byType(CaptureScreen), findsOneWidget);
+    expect(find.text('Project code P-near'), findsNothing);
+    // Without the camera on top, the card opens, and does not guess the number of photos.
+    Navigator.of(tester.element(find.byType(CaptureScreen))).pop();
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('Synthetic P-near. Has signed photos')));
+    await settle(tester);
+    expect(find.text('Project code P-near'), findsOneWidget);
+    expect(find.textContaining('signed photos'), findsNothing);
   });
 
   testWidgets('uses a location that was already allowed', (tester) async {
