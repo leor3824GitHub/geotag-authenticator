@@ -38,17 +38,18 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 
 | Endpoint | Behavior |
 | --- | --- |
-| `GET /v1/projects` | Searches cached projects by words in either ID, name or agency; `id` finds a whole project code or contract ID, in any case, and can match several projects; optional `lat`/`lon` sorts by distance (the web page sends them rounded to about 1 km) |
+| `GET /v1/projects` | Searches cached projects by words in either ID, name or agency; `id` finds a whole project code or contract ID, in any case, and can match several projects; optional `lat`/`lon` sorts by distance (the web page sends them rounded to about 1 km); optional `west`, `south`, `east`, `north` limit it to an area, rounded outward like the map's |
 | `GET /v1/project-map` | Clusters and pins for an area (`west`, `south`, `east`, `north`, `zoom`), plus the count of matching projects without a location. Clients round the area outward to 0.01°, because access logs record query strings |
 | `GET /v1/project-filters` | Filter values with project counts; cities only once a province is chosen |
 | `GET /v1/projects/{contract_id}` | Cached project details, coordinates, geofence radius, capture count |
+| `GET /v1/projects/{contract_id}/captures` | A page of the project's captures, newest day first: code, capture day and cautions only. No time, position or order within a day, which could help link one device's captures |
 | `POST /v1/captures/challenge` | Single-use nonce, 5-minute expiry, bound to hashed device ID and optional `contract_id` |
 | `POST /v1/captures` | Accepts image, manifest, signature, nonce, attestation token; returns `verification_code` and `/v/{code}` URL |
 | `GET /v1/verify/{verification_code}` | Looks up a signed capture |
 | `POST /v1/verify/image` | Checks an uploaded photo by SHA-256, then pHash |
 
 - The manifest is canonical JSON containing coordinates, accuracy radius, mock-GPS flag, timestamp and image SHA-256. Client and server must serialize it identically; cover this with shared test vectors.
-- The project list, map and filter counts share the filters `q`, `region`, `province`, `city`, `infra_type`, `contract_status`, `has_photos` and `located` (`store.Filters`). The value `none` means the source leaves the field blank.
+- The project list, map and filter counts share the filters `q`, `region`, `province`, `city`, `infra_type`, `contract_status`, `has_photos` and `located` (`store.Filters`). The value `none` means the source leaves the field blank. The web page keeps filters in its URL, but never the map position or the person's location.
 - `contract_id` holds the source's **project code** (e.g. DIME `P01000091VS`), also in the manifest. The contract ID is `source_contract_id`, and several projects can share one. Challenges and captures accept either; the server stores the project code, keeps the signed text unchanged, and refuses a shared contract ID with `project_ambiguous`.
 - Manifest numbers are integers (`lat_e7`, `lon_e7`, `accuracy_mm`) because floats serialize differently across languages. Format and example: `backend/manifest.py`, `backend/tests/manifest_v1.json`.
 - Signatures are ECDSA P-256 over SHA-256. `device_id_hash` is the SHA-256 of the device's public key, so the server can check it instead of trusting a claimed ID.

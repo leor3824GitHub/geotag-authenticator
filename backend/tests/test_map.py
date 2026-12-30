@@ -202,3 +202,28 @@ def test_map_limits(client, change, status):
 @pytest.mark.parametrize("offset, status", [(-1, 422), (0, 200), (100_000, 200), (100_001, 422)])
 def test_offset_limits(client, offset, status):
     assert client.get("/v1/projects", params={"offset": offset}).status_code == status
+
+
+# Searching an area
+
+def list_area(client, **area):
+    return client.get("/v1/projects", params={"q": "GRID", "limit": 100, **area})
+
+
+def test_list_can_be_limited_to_an_area(client, grid):
+    point = {"west": 120.99, "south": 13.99, "east": 121.01, "north": 14.01}
+    found = list_area(client, **point).json()
+    assert {"GRID-201", "GRID-202", "GRID-203"} <= {p["contract_id"] for p in found["projects"]}
+    assert all(120.99 <= p["longitude"] <= 121.01 and 13.99 <= p["latitude"] <= 14.01 for p in found["projects"])
+    assert found["total"] == len(found["projects"])
+    assert list_area(client, **COUNTRY).json()["total"] == 204  # those without a location are in no area
+
+
+@pytest.mark.parametrize("area, code", [
+    ({"west": 120}, "area_incomplete"),
+    ({"west": 120, "south": 14, "east": 121}, "area_incomplete"),
+    ({"west": 121, "south": 14, "east": 121, "north": 15}, "area_invalid"),
+])
+def test_unusable_list_areas_are_refused(client, area, code):
+    response = list_area(client, **area)
+    assert (response.status_code, response.json()["detail"]["code"]) == (422, code)

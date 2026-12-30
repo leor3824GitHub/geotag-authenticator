@@ -32,7 +32,7 @@ docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api
 
 - Each imported project credits Project DIME and the export date, and links back to the source. The web verifier shows this on every project and capture page.
 - Names, implementing offices and coordinates are copied as published. Locations may be approximate, and a cached copy can fall behind the source.
-- Projects that DIME publishes without coordinates cannot be placed on the map and are left out.
+- Projects that DIME publishes without usable coordinates are listed under "No recorded location" and are not on the map.
 - This tool reads exports downloaded by hand. It does not scrape DIME or write anything back.
 - DIME data stays under DBM's terms. Do not commit exports or seed files built from them.
 - Using DIME data does not make this tool an official DBM service. See the disclaimer above.
