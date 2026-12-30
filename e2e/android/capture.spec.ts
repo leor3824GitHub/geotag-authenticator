@@ -57,6 +57,7 @@ test('dark mode is remembered', async () => {
 });
 
 test('takes, signs and sends a photo, labeled as simulated', async ({ request }) => {
+  test.setTimeout(180_000); // many steps, each read over USB
   await phone.open('CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION');
   await phone.see(/nearest first/);
   await phone.tap(/^Camera\n/);
@@ -89,10 +90,9 @@ test('takes, signs and sends a photo, labeled as simulated', async ({ request })
   expect(await check.json()).toMatchObject({ status: 'CRYPTO_VERIFIED', capture: { verification_code: code } });
   expect(shared.bytes.includes(new Date().getFullYear() + ':')).toBe(false); // how EXIF writes a time
 
-  // The saved file is the same one.
+  // The saved file is the same one. "Photo saved." may be gone before the screen can be read; mobile/test checks it.
   await phone.tap('Save photo');
   const saved = await phone.saveInSystemScreen(`${code}.jpg`);
-  await phone.see('Photo saved.');
   expect(saved.equals(shared.bytes)).toBe(true);
 
   await phone.tap('Delete or remove');
