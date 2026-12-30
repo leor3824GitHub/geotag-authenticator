@@ -54,7 +54,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _start, onHide: _stop);
+    _lifecycle = AppLifecycleListener(onResume: _start, onHide: () => setState(_stop));
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) {
       _refreshNonce();
       if (mounted) setState(() {}); // so that an old position disables the shutter
@@ -113,7 +113,13 @@ class _CaptureScreenState extends State<CaptureScreen> {
     }
     await _positions?.cancel();
     _positions = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best),
+      // Android's own location service. The default, Google's, first asks people to share more data,
+      // and gives no location at all if they decline.
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.best,
+        forceLocationManager: true,
+        intervalDuration: const Duration(seconds: 2),
+      ),
     ).listen(
       (position) {
         if (!mounted) return;
@@ -133,7 +139,6 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final camera = _camera;
     _camera = null;
     unawaited(camera?.dispose());
-    if (mounted) setState(() {});
   }
 
   void _showProblem(String message) {
