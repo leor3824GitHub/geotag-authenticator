@@ -1,0 +1,14 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('app text declares no verdict', () {
+    final verdicts = RegExp('fraud|fake project|guilty|ghost project', caseSensitive: false);
+    final sources = Directory('lib').listSync(recursive: true).whereType<File>();
+    expect(sources, isNotEmpty);
+    for (final source in sources) {
+      expect(verdicts.hasMatch(source.readAsStringSync()), isFalse, reason: source.path);
+    }
+  });
+}

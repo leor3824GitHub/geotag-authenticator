@@ -1,0 +1,112 @@
+import pytest
+from conftest import Device, make_photo
+
+
+@pytest.fixture
+def consensus(client):
+    return lambda: client.get("/v1/projects/SAMPLE-0001").json()["consensus"]["status"]
+
+
+def set_received(db, code, moment):
+    db.execute("UPDATE captures SET received_at = %s WHERE verification_code = %s", (moment, code))
+
+
+def submit_on(submit, db, moment, device=None, **fields):
+    response = submit(device, **fields)
+    assert response.status_code == 201
+    set_received(db, response.json()["verification_code"], moment)
+
+
+DAY1, DAY2 = "2026-01-10T12:00+08", "2026-01-11T12:00+08"
+
+
+def test_three_devices_two_days(submit, db, consensus):
+    submit_on(submit, db, DAY1)
+    submit_on(submit, db, DAY1)
+    assert consensus() is None
+    submit_on(submit, db, DAY2)
+    assert consensus() == "CORROBORATED"
+
+
+def test_two_devices_are_not_enough(submit, db, consensus):
+    device = Device()
+    submit_on(submit, db, DAY1, device)
+    submit_on(submit, db, DAY2, device)
+    submit_on(submit, db, DAY2)
+    assert consensus() is None
+
+
+def test_one_day_is_not_enough_in_manila_time(submit, db, consensus):
+    # One Manila day that spans two UTC days.
+    submit_on(submit, db, "2026-01-10T01:00+08")
+    submit_on(submit, db, "2026-01-10T12:00+08")
+    submit_on(submit, db, "2026-01-10T23:00+08")
+    assert consensus() is None
+
+
+@pytest.mark.parametrize("fields", [
+    {"offline": True},
+    {"is_mock_location": True},
+    {"lat_e7": 145_100_000},  # about 1.1 km away
+    {"report": None},
+])
+def test_ineligible_capture_does_not_count(submit, db, consensus, fields):
+    submit_on(submit, db, DAY1)
+    submit_on(submit, db, DAY1)
+    submit_on(submit, db, DAY2, **fields)
+    assert consensus() is None
+
+
+def test_recycled_photo_does_not_count(submit, db, consensus):
+    submit_on(submit, db, DAY1, photo=make_photo(1))
+    submit_on(submit, db, DAY1)
+    submit_on(submit, db, DAY2, photo=make_photo(1, quality=50))
+    assert consensus() is None
+    submit_on(submit, db, DAY2)
+    assert consensus() == "CORROBORATED"
+
+
+def test_recycled_photo_does_not_flag_discrepancy(submit, consensus):
+    submit(photo=make_photo(1), report="no_project")
+    submit(photo=make_photo(1), report="no_project")
+    assert consensus() is None
+
+
+@pytest.mark.parametrize("status", ["MOCK_DEV", "UNAVAILABLE"])
+def test_unattested_captures_do_not_count(submit, db, consensus, attestor, status):
+    attestor.status = status
+    for day in (DAY1, DAY1, DAY2):
+        submit_on(submit, db, day)
+    assert consensus() is None
+
+
+def test_geofence_boundary_includes_accuracy(submit):
+    # Geofence 100 m + accuracy 10 m. One degree of latitude here is about 110,650 m.
+    inside = submit(lat_e7=145_000_000 + 9_850).json()["capture"]
+    outside = submit(lat_e7=145_000_000 + 10_050).json()["capture"]
+    assert 100 < inside["distance_m"] < 110 < outside["distance_m"] < 112
+    assert (inside["within_geofence"], outside["within_geofence"]) == (True, False)
+
+
+def test_discrepancy_needs_two_devices(submit, consensus):
+    device = Device()
+    submit(device, report="no_project")
+    submit(device, report="substandard")
+    assert consensus() is None
+    submit(report="substandard")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_offline_reports_do_not_flag_discrepancy(submit, consensus):
+    submit(offline=True, report="no_project")
+    submit(offline=True, report="no_project")
+    assert consensus() is None
+
+
+def test_discrepancy_leads_when_both_hold(client, submit, db, consensus):
+    for day in (DAY1, DAY1, DAY2):
+        submit_on(submit, db, day)
+    submit(report="no_project")
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+    assert client.get("/v1/projects/SAMPLE-0001").json()["consensus"]["corroborated"] is True

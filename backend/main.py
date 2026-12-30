@@ -1,0 +1,174 @@
+import hashlib
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, File, Form, Response, UploadFile
+from fastapi.responses import FileResponse
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+from pydantic import BaseModel
+
+import store
+from attestation import Attestor, create_attestor
+from config import Settings
+from errors import api_error
+from imaging import hash_image
+from manifest import ContractId, Sha256Hex, parse_manifest, verify_signature
+
+WEB_PAGE = Path(__file__).parent.parent / "web" / "index.html"
+
+DISCLAIMER = (
+    "Independent civic-tech verification utility. Not an official portal or audit determination of COA, DBM, "
+    "DPWH, or any Philippine government agency. Statuses are technical evidence checks, not legal findings."
+)
+
+IMAGE_MESSAGES = {
+    "CRYPTO_VERIFIED": "This file is identical to the photo in a signed capture. "
+                       "Read the capture's other details before relying on it.",
+    "DERIVED_MATCH": "This image closely resembles the photo in a signed capture, as a resized or compressed copy "
+                     "would. Compare the details before relying on it.",
+    "UNLINKED_FORENSIC": "No matching signed capture was found. This does not mean that the photo is false.",
+}
+
+
+class ChallengeRequest(BaseModel):
+    device_id_hash: Sha256Hex
+    contract_id: ContractId | None = None
+
+
+def create_app(settings: Settings | None = None, attestor: Attestor | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    attestor = attestor or create_attestor(settings.attestation_mode)
+    pool = ConnectionPool(settings.database_url, open=False, kwargs={"row_factory": dict_row})
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        pool.open(wait=True)
+        try:
+            with pool.connection() as conn:
+                store.set_up(conn)
+            yield
+        finally:
+            pool.close()
+
+    app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
+
+    def read_image(upload: UploadFile) -> tuple[str, str | None]:
+        return hash_image(upload.file.read(settings.max_image_bytes + 1), settings)
+
+    def receipt(capture: dict) -> dict:
+        code = capture["verification_code"]
+        return {
+            "verification_code": code,
+            "verification_url": f"{settings.public_base_url}/v/{code}",
+            "status": "FLAGGED_DUPLICATE" if capture["duplicate_of"] else None,
+            "capture": capture,
+        }
+
+    # The page reads the code from its own URL and looks it up through the API.
+    @app.get("/", include_in_schema=False)
+    @app.get("/v/{verification_code}", include_in_schema=False)
+    def web_page():
+        return FileResponse(WEB_PAGE, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/healthz")
+    def health():
+        with pool.connection() as conn:
+            conn.execute("SELECT 1")
+        return {"status": "ok"}
+
+    @app.get("/v1/projects/{contract_id}")
+    def get_project(contract_id: str):
+        with pool.connection() as conn:
+            project = store.get_project(conn, contract_id, settings.consensus_tz)
+        if not project:
+            raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+        return project
+
+    @app.post("/v1/captures/challenge", status_code=201)
+    def create_challenge(body: ChallengeRequest):
+        with pool.connection() as conn:
+            if body.contract_id and not store.project_exists(conn, body.contract_id):
+                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            return store.create_challenge(conn, body.device_id_hash, body.contract_id, settings.nonce_ttl_s)
+
+    @app.post("/v1/captures", status_code=201)
+    def submit_capture(
+        response: Response,
+        image: Annotated[UploadFile, File()],
+        manifest: Annotated[str, Form(description="Canonical JSON, exactly as signed")],
+        signature: Annotated[str, Form(description="Base64 DER ECDSA signature")],
+        public_key: Annotated[str, Form(description="Base64 DER SubjectPublicKeyInfo, P-256")],
+        attestation_token: Annotated[str | None, Form()] = None,
+    ):
+        parsed = parse_manifest(manifest)
+        signature_raw, public_key_raw = verify_signature(manifest, parsed, signature, public_key)
+        if parsed.accuracy_m > settings.max_accuracy_m:
+            raise api_error(
+                422, "accuracy_too_low", f"GPS accuracy must be {settings.max_accuracy_m:g} m or better."
+            )
+        skew = timedelta(seconds=settings.clock_skew_s)
+        if parsed.captured_time > datetime.now(timezone.utc) + skew:
+            raise api_error(422, "capture_time_invalid", "Capture time is in the future.")
+        image_sha256, phash = read_image(image)
+        if image_sha256 != parsed.image_sha256:
+            raise api_error(422, "image_mismatch", "Image does not match the hash in the manifest.")
+        manifest_sha256 = hashlib.sha256(manifest.encode()).hexdigest()
+        attestation_status = attestor.verify(attestation_token, manifest_sha256)
+        if attestation_status == "FAIL":
+            raise api_error(403, "attestation_failed", "Device attestation failed.")
+
+        # Any error below rolls back, so a rejected submission does not use up its nonce.
+        with pool.connection() as conn:
+            store.lock_captures(conn)
+            if existing := store.get_capture_by_manifest(conn, manifest_sha256):
+                response.status_code = 200
+                return receipt(existing)
+            if parsed.contract_id and not store.project_exists(conn, parsed.contract_id):
+                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            if parsed.nonce:
+                challenge = store.consume_nonce(conn, parsed)
+                if not challenge:
+                    raise api_error(
+                        409, "nonce_invalid", "Nonce is unknown, expired, already used, or for another device or project."
+                    )
+                if parsed.captured_time < challenge["issued_at"] - skew:
+                    raise api_error(422, "capture_time_invalid", "Capture time is before the nonce was issued.")
+            duplicate = store.find_exact(conn, image_sha256) or store.find_similar(
+                conn, phash, settings.phash_threshold
+            )
+            code = store.insert_capture(
+                conn, parsed, raw=manifest, manifest_sha256=manifest_sha256, signature=signature_raw,
+                public_key=public_key_raw, attestation_status=attestation_status, phash=phash, duplicate=duplicate,
+            )
+            return receipt(store.get_capture(conn, code))
+
+    @app.get("/v1/verify/{verification_code}")
+    def verify_code(verification_code: str):
+        with pool.connection() as conn:
+            capture = store.get_capture(conn, verification_code.strip().upper())
+        if not capture:
+            raise api_error(404, "capture_not_found", "No capture has this verification code.")
+        return receipt(capture)
+
+    @app.post("/v1/verify/image")
+    def verify_image(image: Annotated[UploadFile, File()]):
+        image_sha256, phash = read_image(image)
+        with pool.connection() as conn:
+            if match := store.find_exact(conn, image_sha256):
+                status = "CRYPTO_VERIFIED"
+            elif match := store.find_similar(conn, phash, settings.phash_threshold):
+                status = "DERIVED_MATCH"
+            else:
+                status = "UNLINKED_FORENSIC"
+            capture = store.get_capture(conn, match["verification_code"]) if match else None
+        return {
+            "status": status,
+            "message": IMAGE_MESSAGES[status],
+            "hamming_distance": match["hamming"] if match else None,
+            "capture": capture,
+        }
+
+    return app

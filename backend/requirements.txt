@@ -1,0 +1,7 @@
+cryptography==51.0.1
+fastapi==0.170.4
+ImageHash==5.0.3
+Pillow==13.0.0
+psycopg[binary,pool]==3.3.11
+python-multipart==0.0.37
+uvicorn==0.58.0

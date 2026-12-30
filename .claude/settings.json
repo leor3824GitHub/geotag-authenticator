@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose run --build --rm test)",
+      "PowerShell(docker compose run --build --rm test)",
+      "Bash(docker compose up -d --build --wait api)",
+      "PowerShell(docker compose up -d --build --wait api)",
+      "Bash(flutter analyze)",
+      "PowerShell(flutter analyze)",
+      "Bash(flutter test)",
+      "PowerShell(flutter test)"
+    ],
+    "ask": [
+      "Bash(docker compose down -v*)",
+      "Bash(docker compose down --volumes*)",
+      "Bash(docker compose * down -v*)",
+      "Bash(docker compose * down --volumes*)",
+      "PowerShell(docker compose down -v*)",
+      "PowerShell(docker compose down --volumes*)",
+      "PowerShell(docker compose * down -v*)",
+      "PowerShell(docker compose * down --volumes*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/key.properties)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)"
+    ]
+  }
+}

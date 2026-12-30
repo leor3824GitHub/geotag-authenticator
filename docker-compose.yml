@@ -1,0 +1,46 @@
+name: geotag-authenticator
+
+x-db-env: &db-env
+  DATABASE_URL: postgresql://geotag:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/geotag
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: geotag
+      POSTGRES_DB: geotag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP, which stays closed until first-run initialization finishes.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U geotag -d geotag"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile, target: runtime }
+    environment:
+      <<: *db-env
+      ATTESTATION_MODE: dev
+      PUBLIC_BASE_URL: http://localhost:8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  test:
+    profiles: [test]
+    build: { context: ., dockerfile: backend/Dockerfile, target: test }
+    environment: *db-env
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:

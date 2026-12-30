@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "version": 1,
+    "contract_id": "SAMPLE-0001",
+    "device_id_hash": "b95146de189f0e4bc5ca455ff33d787d4000d85c42da86a5776ede07964c5506",
+    "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "captured_at": "2026-01-10T04:00:00Z",
+    "lat_e7": 145000000,
+    "lon_e7": 1208000000,
+    "accuracy_mm": 8500,
+    "is_mock_location": false,
+    "image_sha256": "93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd",
+    "report": "matches_claim"
+  },
+  "canonical": "{\"accuracy_mm\":8500,\"captured_at\":\"2026-01-10T04:00:00Z\",\"contract_id\":\"SAMPLE-0001\",\"device_id_hash\":\"b95146de189f0e4bc5ca455ff33d787d4000d85c42da86a5776ede07964c5506\",\"image_sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"is_mock_location\":false,\"lat_e7\":145000000,\"lon_e7\":1208000000,\"nonce\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"report\":\"matches_claim\",\"version\":1}",
+  "signature": "MEYCIQDNoe1HABW5YuFlKMy5YCcPZ2NBGyKoT3uMRbOMtcjXRAIhAPkCZqWDoWC7uWH1pg2g2BBjEgLu+crfOP4GxP2hZ+S0",
+  "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQ9u6xAK50VCx4ktJfQOgeSlGY1FA4aCn0yrThBIXDf0JUt2cyxHwY9ZScqNLO5x/mLWOgj7vpwxrpsNCmDmPdw=="
+}

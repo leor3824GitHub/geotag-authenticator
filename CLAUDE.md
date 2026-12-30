@@ -1,0 +1,118 @@
+# GeoTag Authenticator
+
+Open-source, read-only verification layer for Philippine public infrastructure photos (DPWH, DBM, LGU projects). It detects spoofed GPS, recycled billing photos, and unverified imagery using signed captures and perceptual hashing, not EXIF.
+
+Full design: [geotag_authenticator_project_blueprint.md](geotag_authenticator_project_blueprint.md). Read it before design work. This file holds the rules to follow while building.
+
+## Current state
+
+As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/` and `/v/{code}`) and Android capture app (`mobile/`, see its README) exist. `SECURITY.md` does not, and there is no iOS build, although the blueprint marks some of them "Created". Check the disk before relying on a file, and update this section as code lands.
+
+Backend gaps: only `ATTESTATION_MODE=dev` is implemented, so no real capture can reach `PASS` or count toward consensus yet, Play Integrity is not built in the app either, and there is no rate limiting.
+
+## Stack
+
+| Path | Technology | Role |
+| --- | --- | --- |
+| `backend/` | Python 3.12, FastAPI, psycopg, imagehash, Pillow | Nonces, signature and attestation checks, hashing, geofence, consensus |
+| `backend/db/schema.sql` | PostgreSQL 16 + PostGIS 3.4 | Cached project pins, capture manifests, audit summaries |
+| `web/index.html` | Single file, Leaflet + OpenStreetMap | QR lookup, claimed vs. actual pin map, drag-and-drop photo check |
+| `mobile/` | Flutter, Android first | Live capture, signing, offline queue |
+
+Source code is licensed under Apache-2.0. This project is separate from AMIS101. Do not apply its .NET/CQRS conventions here.
+
+## Hard rules
+
+1. **Never declare fraud.** Statuses describe technical evidence only. Never use wording such as "fraud", "fake project" or "guilty" as a finding in UI, API output or docs.
+2. **Never imply government affiliation.** Public pages and the README carry the blueprint's disclaimer (not an official portal or determination of COA, DBM, DPWH or any agency).
+3. **Read-only toward external sources.** No live scraping and no write-backs to Project DIME or Bisto Proyekto / BetterGov.ph. Use the local seed cache and keep source URLs for attribution.
+4. **Do not commit bulk external datasets.** Upstream terms apply (e.g. CC BY-NC-ND 4.0 on BetterGov.ph content). Seed samples must be synthetic.
+5. **Never commit secrets**: signing keys, HMAC secrets, attestation credentials, `.env`.
+6. **Do not trust the client.** The server recomputes SHA-256, pHash and distance, and validates the nonce, signature and attestation. EXIF is never proof.
+7. **Protect privacy (RA 10173).** Store only hashed device IDs. Blur faces and license plates, and strip image metadata, before public display. Do not log raw device IDs or contributors' precise locations.
+8. **Dev attestation must be visible.** `ATTESTATION_MODE=dev` yields `UNAVAILABLE` or `MOCK_DEV`, never `PASS`, and such captures never count toward consensus.
+
+## Functional requirements
+
+### API
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /v1/projects/{contract_id}` | Cached project details, coordinates, geofence radius, capture count |
+| `POST /v1/captures/challenge` | Single-use nonce, 5-minute expiry, bound to hashed device ID and optional `contract_id` |
+| `POST /v1/captures` | Accepts image, manifest, signature, nonce, attestation token; returns `verification_code` and `/v/{code}` URL |
+| `GET /v1/verify/{verification_code}` | Looks up a signed capture |
+| `POST /v1/verify/image` | Checks an uploaded photo by SHA-256, then pHash |
+
+- The manifest is canonical JSON containing coordinates, accuracy radius, mock-GPS flag, timestamp and image SHA-256. Client and server must serialize it identically; cover this with shared test vectors.
+- Manifest numbers are integers (`lat_e7`, `lon_e7`, `accuracy_mm`) because floats serialize differently across languages. Format and example: `backend/manifest.py`, `backend/tests/manifest_v1.json`.
+- Signatures are ECDSA P-256 over SHA-256. `device_id_hash` is the SHA-256 of the device's public key, so the server can check it instead of trusting a claimed ID.
+- A failed attestation is rejected. A mock location is stored and labeled, but never counts toward consensus.
+- Resubmitting an identical manifest returns the original receipt, so the mobile queue can retry safely.
+- Uploaded images are hashed and discarded, not stored.
+- Verification codes look like `VT-8K2M-9P`.
+
+### Offline captures
+
+- A manifest with a null `nonce` is an offline capture and is stored with `capture_mode = 'OFFLINE'`. All others are `ONLINE` and need a valid nonce.
+- Offline captures are lower trust: their capture time is only the device's claim. Always show the label, and never count them toward `CORROBORATED` or `DISCREPANCY_FLAGGED`.
+
+### GPS accuracy
+
+- Reject captures whose accuracy is worse than `MAX_ACCURACY_M` (default 50 m). Revisit after the field test.
+
+### Image verification results
+
+| Status | Meaning |
+| --- | --- |
+| `CRYPTO_VERIFIED` | Exact SHA-256 match to a valid signed capture |
+| `DERIVED_MATCH` | Photo check only: pHash match to a resized, compressed, cropped or scanned copy |
+| `FLAGGED_DUPLICATE` | Capture submission only, never returned by a photo check: closely matches an older capture within the Hamming threshold |
+| `UNLINKED_FORENSIC` | No matching signed capture; this does not mean the photo is fake |
+
+### Consensus
+
+- `CORROBORATED`: at least 3 captures reporting `matches_claim`, from 3 distinct `device_id_hash` values, across at least 2 calendar days. Each must be `ONLINE`, have `attestation_status = 'PASS'`, `is_mock_location = false`, not be marked `FLAGGED_DUPLICATE`, and be within `geofence_m + accuracy_m` of the pin. Calendar days are in Manila time (`CONSENSUS_TZ=Asia/Manila`).
+- `DISCREPANCY_FLAGGED`: at least 2 distinct devices, with captures meeting the same per-capture conditions, report `no_project` or `substandard`. This triggers manual review only.
+
+### Mobile
+
+- Live camera only, with no gallery import.
+- Detect and report mock location; hash and sign on the device with hardware-backed keys.
+- Attest with Play Integrity (Android) or App Attest (iOS).
+- Queue captures offline and submit them when connected.
+
+## Open decisions
+
+The blueprint does not settle these. Ask the user before implementing the affected part; do not choose silently.
+
+- **Hamming threshold.** `PHASH_THRESHOLD=8` is a provisional default; tune it on real photos.
+- **Cropped and scanned prints.** pHash tolerates resizing and compression but is weak against significant cropping or perspective distortion. Test on real samples before promising this.
+
+## Build order
+
+1. Backend on PostgreSQL/PostGIS, with the seed file loaded at startup
+2. `web/index.html` verifier
+3. Flutter capture flow
+4. Field test at 1–2 sites: GPS accuracy, geofence drift, printed-photo matching
+
+## Testing expectations
+
+- Every status and consensus rule needs tests at its boundaries (2 vs. 3 devices, 1 vs. 2 days, just inside vs. outside the geofence).
+- Test rejection paths: expired, reused or wrong-device nonce; bad signature; altered image; failed attestation; mock location.
+- Test geofence queries against real PostGIS, not a mock.
+- Use synthetic projects, coordinates and photos.
+
+## Claude setup
+
+- **Rules** (`.claude/rules/`) load when you work on matching files: `backend`, `database`, `web`, `mobile`, `testing`.
+- **Skills** (`.claude/skills/`): `/run-checks`, `/add-endpoint`, `/change-schema`, `/change-manifest`, `/change-status-rule`.
+- **Agents** (`.claude/agents/`): `code-reviewer` and `security-reviewer`, both read-only.
+
+## Commands
+
+```bash
+docker compose up --build api            # Verifier on http://localhost:8000 (API docs at /docs)
+docker compose run --build --rm test     # Tests against real PostGIS, in a separate database
+docker compose down                      # Stop; add -v to also delete local data
+```

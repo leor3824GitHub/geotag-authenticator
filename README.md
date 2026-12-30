@@ -1,0 +1,22 @@
+# GeoTag Authenticator
+
+An open-source, read-only tool for checking photos of Philippine public infrastructure projects. It uses signed captures and perceptual hashing rather than easily forged EXIF metadata.
+
+> **Disclaimer:** This software is an independent civic-tech verification utility. It is **not** an official portal or audit determination of COA, DBM, DPWH, or any Philippine government agency. Status labels indicate technical evidence checks, not legal findings of fraud.
+
+## Quick start
+
+Requires Docker.
+
+```bash
+docker compose up --build api            # http://localhost:8000 (API docs at /docs)
+docker compose run --build --rm test     # run the tests
+```
+
+The bundled projects are synthetic. Local development runs with `ATTESTATION_MODE=dev`, so captures are labeled `MOCK_DEV` or `UNAVAILABLE` and never count toward a project's public status.
+
+The backend, web verifier and Android [capture app](mobile/README.md) work, but device attestation is not built yet. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
+
+## License
+
+Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms. Map data © OpenStreetMap contributors.
