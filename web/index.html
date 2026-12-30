@@ -24,11 +24,18 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body {
-    margin: 0; min-height: 100vh; display: grid; grid-template-columns: minmax(23rem, 28rem) 1fr;
+    margin: 0; min-height: 100vh; display: grid; grid-template: auto 1fr / minmax(23rem, 28rem) 1fr;
     color: var(--ink); background: var(--paper); font: 1rem/1.5 "Segoe UI", Roboto, "Noto Sans", sans-serif;
   }
-  .panel { padding: 1.75rem 1.75rem 2.5rem; }
-  #map { position: sticky; top: 0; height: 100vh; background: var(--concrete); z-index: 0; }
+  .panel { padding: 1.5rem 1.75rem 2.5rem; min-width: 0; }
+  nav { display: flex; gap: 1.5rem; padding: .5rem 1.75rem 0; border-bottom: 1px solid #b9c5c6; }
+  nav a {
+    padding: .7rem 0 .6rem; border-bottom: 4px solid transparent; margin-bottom: -1px;
+    color: var(--muted); font-weight: 600; text-decoration: none;
+  }
+  nav a:hover { color: var(--ink); }
+  nav a[aria-current] { color: var(--ink); border-color: var(--ink); }
+  #map { grid-area: 1 / 2 / 3 / 3; position: sticky; top: 0; height: 100vh; background: var(--concrete); z-index: 0; }
   h1, h2 { font-family: var(--sign); line-height: 1.15; margin: 0; text-wrap: balance; }
   h1 { font-size: 2rem; }
   h2 { font-size: 1.6rem; }
@@ -36,7 +43,7 @@
   p { margin: .6rem 0; }
   a { color: var(--record); }
   :focus-visible { outline: 3px solid var(--record); outline-offset: 2px; }
-  h2:focus { outline: none; }
+  h1:focus, h2:focus { outline: none; }
 
   .drop {
     display: block; margin: 1.5rem 0 .4rem; padding: 1.6rem 1rem; text-align: center; cursor: pointer;
@@ -61,8 +68,22 @@
     color: #fff; background: var(--ink); border: 0; border-radius: 4px;
   }
   button:hover { background: #1e4c56; }
+  button.quiet { color: var(--ink); background: none; border: 1px solid var(--muted); }
+  button.quiet:hover { background: var(--concrete); }
+  button[aria-pressed="true"], button[aria-pressed="true"]:hover { color: #fff; background: var(--record); border-color: var(--record); }
+
+  #found ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+  #found li { border-top: 1px solid #b9c5c6; }
+  #found li a { display: block; padding: .8rem 0; color: inherit; text-decoration: none; }
+  #found li a:hover strong { text-decoration: underline; }
+  #found strong, #found span { display: block; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
+  summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
+  .touch { display: none; }
+  @media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
 
   #result { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 4px solid var(--ink); }
+  .browsing #result { margin-top: 0; padding-top: 0; border: 0; }
   #preview { display: block; max-width: 100%; max-height: 11rem; margin-bottom: 1rem; border-radius: 4px; }
   .status { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; }
   .checks { list-style: none; margin: 1rem 0; padding: 0; }
@@ -83,21 +104,30 @@
   .pin.photo { background: var(--photo); border-radius: 50%; }
 
   @media (max-width: 52rem) {
-    body { display: block; }
+    body { display: flex; flex-direction: column; }
+    nav { padding: .25rem 1.1rem 0; }
     .panel { padding: 1.25rem 1.1rem 2rem; }
-    #map { position: relative; height: 60vh; }
+    #map { position: relative; height: 60vh; flex: none; }
+    /* When looking for a project, the map comes first. */
+    body.browsing #map { height: 36vh; }
+    body.browsing .panel { order: 1; }
     body:not(.located) #map { display: none; }
   }
 </style>
 </head>
 <body>
+<nav aria-label="Main">
+  <a href="/" data-nav="check">Check a photo</a>
+  <a href="/projects" data-nav="projects">Find a project</a>
+</nav>
 <main class="panel">
-  <h1>Check a project photo</h1>
+  <section id="check">
+  <h1 tabindex="-1">Check a project photo</h1>
   <p>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
 
   <label class="drop" id="drop">
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
-    <strong>Drop a photo here, or choose one</strong>
+    <strong><span class="mouse">Drop or paste a photo, or choose one</span><span class="touch">Choose a photo</span></strong>
     <span class="note">JPEG, PNG or WebP, up to 20 MB</span>
   </label>
   <p class="note">The photo is sent to this server to be compared. It is not stored.</p>
@@ -109,8 +139,26 @@
       <button>Look up</button>
     </div>
   </form>
+  </section>
+
+  <section id="projects" hidden>
+    <h1 tabindex="-1">Find a project</h1>
+    <p>These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.</p>
+    <form id="search" role="search">
+      <label for="q">Project name, agency or contract ID</label>
+      <div class="row">
+        <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false">
+        <button type="button" class="quiet" id="near" aria-pressed="false">Near me</button>
+      </div>
+      <p class="note" id="nearnote">Near me sends your location rounded to about 1 km, only to sort this list.</p>
+    </form>
+  </section>
 
   <p id="busy" role="status"></p>
+  <section id="found" hidden aria-label="Projects">
+    <p class="note" id="count" role="status"></p>
+    <ul id="list"></ul>
+  </section>
   <section id="result" hidden aria-labelledby="headline">
     <img id="preview" alt="The photo you checked" hidden>
     <h2 id="headline" tabindex="-1"></h2>
@@ -124,7 +172,7 @@
     or any Philippine government agency. Results describe technical checks, not legal findings.
   </footer>
 </main>
-<div id="map" role="region" aria-label="Map of the recorded project location and the reported photo location"></div>
+<div id="map" role="region" aria-label="Map of project and photo locations"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -161,6 +209,14 @@ const time = (iso) => new Date(iso).toLocaleString("en-PH", {
   timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
 }) + " (Manila)";
 
+const position = (lat, lon) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+const projectPath = (id) => `/projects/${encodeURIComponent(id)}`;
+const consensusText = (project) => CONSENSUS[project.consensus.status]
+  ?? "No public status yet: there are not enough eligible captures.";
+const sourceLink = (url) => /^https?:\/\//i.test(url)
+  ? [el("p", {}, el("a", { href: url, rel: "noopener noreferrer", target: "_blank", textContent: "Open the source record" }))]
+  : [];
+
 /* Map. The page still works as text if Leaflet cannot load. */
 let map, layers;
 if (window.L) {
@@ -172,17 +228,43 @@ if (window.L) {
   layers = L.featureGroup().addTo(map);
 }
 
-function drawMap(capture) {
-  document.body.classList.toggle("located", Boolean(map && capture));
-  if (!map) return;
+// Returns whether there is a map to draw on.
+function clearMap(located) {
+  document.body.classList.toggle("located", Boolean(map && located));
+  if (!map) return false;
   layers.clearLayers();
   map.invalidateSize();
-  if (!capture) return map.fitBounds(PHILIPPINES);
+  if (!located) map.fitBounds(PHILIPPINES);
+  return located;
+}
 
-  const pin = (at, kind, label, direction) =>
-    L.marker(at, { keyboard: false, icon: L.divIcon({ className: `pin ${kind}`, iconSize: [18, 18] }) })
-      .bindTooltip(label, { permanent: true, direction, offset: [0, direction === "top" ? -10 : 10] })
-      .addTo(layers);
+const pin = (at, kind, label, direction, permanent = true) =>
+  L.marker(at, { keyboard: false, icon: L.divIcon({ className: `pin ${kind}`, iconSize: permanent ? [18, 18] : [24, 24] }) })
+    .bindTooltip(label, { permanent, direction, offset: [0, direction === "top" ? -10 : 10] })
+    .addTo(layers);
+const fitMap = (maxZoom) => map.fitBounds(layers.getBounds(), { padding: [50, 50], maxZoom });
+
+// The list holds the same links, so the pins need no keyboard access of their own.
+function drawProjects(projects) {
+  if (!clearMap(true)) return;
+  for (const p of projects) {
+    pin([p.latitude, p.longitude], "record", el("span", { textContent: p.name }), "top", false)
+      .on("click", () => go(projectPath(p.contract_id)));
+  }
+  if (projects.length) fitMap(15);
+  else map.fitBounds(PHILIPPINES);
+}
+
+function drawProject(p) {
+  if (!clearMap(true)) return;
+  const at = [p.latitude, p.longitude];
+  L.circle(at, { radius: p.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
+  pin(at, "record", "Project record", "top");
+  fitMap(17);
+}
+
+function drawMap(capture) {
+  if (!clearMap(Boolean(capture))) return;
   const photo = [capture.latitude, capture.longitude];
   L.circle(photo, { radius: capture.accuracy_m, color: "#c81e64", weight: 1, fillOpacity: .15 }).addTo(layers);
   if (capture.contract_id) {
@@ -195,7 +277,7 @@ function drawMap(capture) {
   } else {
     pin(photo, "photo", "Photo location", "bottom");
   }
-  map.fitBounds(layers.getBounds(), { padding: [50, 50], maxZoom: 18 });
+  fitMap(18);
 }
 
 function captureChecks(c) {
@@ -224,7 +306,6 @@ function details(capture, project) {
   const facts = el("dl");
   const fact = (name, value, key) =>
     value && facts.append(el("dt", { className: key ? `key ${key}` : "" , textContent: name }), el("dd", {}, value));
-  const position = (lat, lon) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
   fact("Code", el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code }));
   fact("Taken", time(capture.captured_at));
   fact("Received", time(capture.received_at));
@@ -234,16 +315,11 @@ function details(capture, project) {
 
   const parts = [el("ul", { className: "checks" }, ...captureChecks(capture)), facts];
   if (capture.contract_id) {
-    parts.push(el("h3", { textContent: capture.project_name }), el("p", { textContent: `Contract ${capture.contract_id}` }));
-    if (project) {
-      parts.push(el("p", { textContent: CONSENSUS[project.consensus.status]
-        ?? "No public status yet: there are not enough eligible captures." }));
-    }
-    if (/^https?:\/\//i.test(capture.source_url)) {
-      parts.push(el("p", {}, el("a", {
-        href: capture.source_url, rel: "noopener noreferrer", target: "_blank", textContent: "Open the source record",
-      })));
-    }
+    parts.push(
+      el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
+      el("p", { textContent: `Contract ${capture.contract_id}` }));
+    if (project) parts.push(el("p", { textContent: consensusText(project) }));
+    parts.push(...sourceLink(capture.source_url));
   }
   return parts;
 }
@@ -260,6 +336,61 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("result").hidden = false;
   drawMap(capture);
   $("headline").focus();
+}
+
+function showList({ total = 0, projects = [], error }) {
+  $("count").textContent = error
+    ?? (!total ? "No project matches. Try fewer words, or part of the contract ID."
+      : `${total} ${total === 1 ? "project" : "projects"}${here ? ", nearest first" : ""}${
+        total > projects.length ? `. Showing the first ${projects.length}; add a word to narrow the list.` : ""}`);
+  $("list").replaceChildren(...projects.map((p) => {
+    const facts = [p.agency, `Contract ${p.contract_id}`, `${p.capture_count} signed ${p.capture_count === 1 ? "photo" : "photos"}`];
+    if (here) facts.unshift(`${metres(distance(here, p))} away`);
+    return el("li", {}, el("a", { href: projectPath(p.contract_id) },
+      el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
+  }));
+  $("found").hidden = false;
+  drawProjects(projects);
+}
+
+function showProject(p) {
+  const facts = el("dl");
+  const fact = (name, value, className = "") =>
+    facts.append(el("dt", { className, textContent: name }), el("dd", { textContent: value }));
+  fact("Contract", p.contract_id);
+  fact("Agency", p.agency);
+  fact("Signed photos", String(p.capture_count));
+  fact("Record", position(p.latitude, p.longitude), "key record");
+  fact("Project area", `Within ${metres(p.geofence_m)} of the recorded location`);
+
+  const copy = el("button", { type: "button", className: "quiet", textContent: "Copy link" });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(location.origin + projectPath(p.contract_id));
+      $("busy").textContent = "Link copied.";
+    } catch {
+      $("busy").textContent = "The link could not be copied. Copy it from the address bar.";
+    }
+  });
+  const check = el("button", { type: "button", textContent: "Check a photo" });
+  check.addEventListener("click", () => go("/"));
+
+  show({ headline: p.name, message: consensusText(p) });
+  document.title = `${p.name} – GeoTag Authenticator`;
+  $("details").replaceChildren(
+    facts,
+    el("div", { className: "actions" }, check, copy),
+    el("details", {},
+      el("summary", { textContent: "How a project gets a status" }),
+      el("p", { textContent: "Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted." }),
+      el("p", { textContent: "Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company." })),
+    el("p", { className: "note", textContent: "The recorded location is copied from the source and may be approximate." }),
+    ...sourceLink(p.source_url),
+    el("p", {}, el("a", {
+      href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
+      rel: "noopener noreferrer", target: "_blank", textContent: "Open the location in OpenStreetMap",
+    })));
+  drawProject(p);
 }
 
 async function api(path, options) {
@@ -279,7 +410,7 @@ async function api(path, options) {
 
 // Only the latest request may update the page.
 let latest = 0;
-async function run(busy, task) {
+async function run(busy, task, render = show) {
   const id = ++latest;
   $("busy").textContent = busy;
   let view;
@@ -288,18 +419,21 @@ async function run(busy, task) {
     const contract = view.capture?.contract_id;
     if (contract) view.project = await api(`/v1/projects/${encodeURIComponent(contract)}`).catch(() => null);
   } catch (error) {
+    render = show;
     view = error.code === "capture_not_found"
       ? { headline: "Code not found", message: "Check the code against the printed copy and try again." }
-      : { headline: "The check could not be completed", message: error.message };
+      : error.code === "project_not_found"
+      ? { headline: "Project not found", message: "Check the contract ID, or search for the project by name." }
+      : { headline: "The request could not be completed", message: error.message };
   }
   if (id !== latest) return;
   $("busy").textContent = "";
-  show(view);
+  render(view);
 }
 
 function checkPhoto(file) {
-  history.replaceState(null, "", "/");
-  $("code").value = "";
+  if (location.pathname !== "/") history.pushState(null, "", "/");
+  setView("check");
   run("Comparing the photo…", async () => {
     if (file.size > MAX_BYTES) throw new Error("This file is larger than 20 MB. Choose a smaller copy.");
     const form = new FormData();
@@ -307,6 +441,64 @@ function checkPhoto(file) {
     const result = await api("/v1/verify/image", { method: "POST", body: form });
     return { headline: HEADLINES[result.status], photo: file, ...result };
   });
+}
+
+let here = null; // the visitor's exact position, which stays on this page
+let typing;
+
+// Haversine, in metres.
+function distance(from, to) {
+  const rad = Math.PI / 180;
+  const h = Math.sin((to.latitude - from.latitude) * rad / 2) ** 2
+    + Math.cos(from.latitude * rad) * Math.cos(to.latitude * rad) * Math.sin((to.longitude - from.longitude) * rad / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+function search() {
+  clearTimeout(typing);
+  const q = $("q").value.trim();
+  history.replaceState(null, "", q ? `/projects?${new URLSearchParams({ q })}` : "/projects");
+  const params = new URLSearchParams({ q });
+  if (here) {
+    params.set("lat", here.latitude.toFixed(2));
+    params.set("lon", here.longitude.toFixed(2));
+  }
+  run("", async () => {
+    try {
+      const found = await api(`/v1/projects?${params}`);
+      // The server sorts by the rounded location, so finish the order here.
+      if (here) found.projects.sort((a, b) => distance(here, a) - distance(here, b));
+      return found;
+    } catch (error) {
+      return { error: error.message }; // shown in place, so that typing keeps the focus
+    }
+  }, showList);
+}
+
+function setHere(position) {
+  here = position;
+  $("near").setAttribute("aria-pressed", String(Boolean(here)));
+}
+
+function findNear() {
+  if (here) {
+    setHere(null);
+    return search();
+  }
+  if (!navigator.geolocation) return void ($("busy").textContent = "This browser cannot share a location. Search by name instead.");
+  $("busy").textContent = "Finding your location…";
+  const asked = latest;
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if ($("projects").hidden) return; // left the list while waiting
+    setHere({ latitude: coords.latitude, longitude: coords.longitude });
+    search();
+  }, () => {
+    if (asked === latest) $("busy").textContent = "Your location is not available. Search by name instead.";
+  }, { timeout: 15000, maximumAge: 60000 });
+}
+
+function openProject(id) {
+  run("Opening the project…", () => api(`/v1/projects/${encodeURIComponent(id)}`), showProject);
 }
 
 function lookUp(code) {
@@ -328,20 +520,73 @@ function tidyCode(text) {
   return /^VT.{6}$/.test(plain) ? `VT-${plain.slice(2, 6)}-${plain.slice(6)}` : text.trim().toUpperCase();
 }
 
-function openFromUrl() {
-  const match = location.pathname.match(/^\/v\/([^/]+)\/?$/);
-  if (match) {
-    let code = match[1];
-    try { code = decodeURIComponent(code); } catch { /* malformed link: look up as typed */ }
-    return lookUp(tidyCode(code));
-  }
+// Shows one of "check", "projects" or "project", and drops whatever the last one was loading.
+function setView(view) {
   latest++;
-  $("busy").textContent = "";
+  clearTimeout(typing);
+  $("check").hidden = view !== "check";
+  $("projects").hidden = view !== "projects";
+  $("found").hidden = true;
   $("result").hidden = true;
+  $("busy").textContent = "";
   $("code").value = "";
+  document.body.classList.toggle("browsing", view !== "check");
+  document.title = view === "check" ? "GeoTag Authenticator" : "Find a project – GeoTag Authenticator";
+  for (const link of document.querySelectorAll("nav a")) {
+    if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+function decode(part) {
+  try { return decodeURIComponent(part); } catch { return part; /* malformed link: look up as typed */ }
+}
+
+function openFromUrl() {
+  const [, kind, id] = location.pathname.match(/^\/(v|projects)(?:\/([^/]+))?\/?$/) ?? [];
+  if (kind === "projects" && id) {
+    setView("project");
+    return openProject(decode(id));
+  }
+  if (kind === "projects") {
+    setView("projects");
+    $("q").value = new URLSearchParams(location.search).get("q") ?? "";
+    return search();
+  }
+  setView("check");
+  if (id) return lookUp(tidyCode(decode(id)));
   drawMap(null);
 }
 
+function go(path) {
+  history.pushState(null, "", path);
+  openFromUrl();
+  scrollTo(0, 0);
+  document.querySelector("main > section:not([hidden]) h1")?.focus({ preventScroll: true });
+}
+
+// Follow links within the page without reloading, but leave new-tab clicks alone.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[href^='/']");
+  if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  go(link.getAttribute("href"));
+});
+$("q").addEventListener("input", () => {
+  clearTimeout(typing);
+  typing = setTimeout(search, 250);
+});
+$("search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  search();
+});
+$("near").addEventListener("click", findNear);
+addEventListener("paste", (event) => {
+  const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
+  if (!file) return;
+  event.preventDefault();
+  checkPhoto(file);
+});
 $("lookup").addEventListener("submit", (event) => {
   event.preventDefault();
   const code = tidyCode($("code").value);

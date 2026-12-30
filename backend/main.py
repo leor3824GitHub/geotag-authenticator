@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, Response, UploadFile
+from fastapi import FastAPI, File, Form, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -67,8 +67,10 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             "capture": capture,
         }
 
-    # The page reads the code from its own URL and looks it up through the API.
+    # The page reads the code or project from its own URL and looks it up through the API.
     @app.get("/", include_in_schema=False)
+    @app.get("/projects", include_in_schema=False)
+    @app.get("/projects/{contract_id}", include_in_schema=False)
     @app.get("/v/{verification_code}", include_in_schema=False)
     def web_page():
         return FileResponse(WEB_PAGE, headers={"Cache-Control": "no-cache"})
@@ -78,6 +80,19 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         with pool.connection() as conn:
             conn.execute("SELECT 1")
         return {"status": "ok"}
+
+    @app.get("/v1/projects")
+    def search_projects(
+        q: Annotated[str, Query(max_length=100, description="Words in the contract ID, name or agency")] = "",
+        lat: Annotated[float | None, Query(ge=-90, le=90, description="Sort by distance; send a rounded value")] = None,
+        lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    ):
+        if (lat is None) != (lon is None):
+            raise api_error(422, "location_incomplete", "Send both lat and lon, or neither.")
+        words = q.replace("\0", " ").split()  # PostgreSQL text cannot hold NUL
+        with pool.connection() as conn:
+            return store.search_projects(conn, words, lat, lon, limit)
 
     @app.get("/v1/projects/{contract_id}")
     def get_project(contract_id: str):

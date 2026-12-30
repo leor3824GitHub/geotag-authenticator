@@ -66,6 +66,29 @@ def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
     return project
 
 
+def search_projects(
+    conn: Connection, words: list[str], lat: float | None, lon: float | None, limit: int
+) -> dict:
+    """Projects containing every word, nearest first when a location is given, otherwise by name."""
+    escaped = [w.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_") for w in words]
+    params = {"patterns": [f"%{w}%" for w in escaped], "lat": lat, "lon": lon, "limit": limit}
+    matches = "FROM projects p WHERE concat_ws(' ', contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])"
+    total = conn.execute(f"SELECT count(*) AS total {matches}", params).fetchone()["total"]
+    projects = conn.execute(
+        f"""
+        SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude,
+               ST_X(location::geometry) AS longitude, geofence_m, source_url,
+               (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
+        {matches}
+        ORDER BY ST_Distance(location, ST_Point(%(lon)s::float8, %(lat)s::float8, 4326)::geography),
+                 name, contract_id
+        LIMIT %(limit)s
+        """,
+        params,
+    ).fetchall()
+    return {"total": total, "projects": projects}
+
+
 def get_consensus(conn: Connection, contract_id: str, tz: str) -> dict:
     # Days use the server's receipt time, which a device cannot fake.
     row = conn.execute(
