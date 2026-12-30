@@ -12,7 +12,7 @@ VERDICTS = re.compile(
     r"fraud|fake project|guilty|ghost project|\b(?:peke|pineke|pandaraya|dinaya|korap|kurakot|katiwalian|magnanakaw)",
     re.IGNORECASE,
 )
-PRIVATE_KEYS = {"device_id_hash", "public_key", "signature", "manifest"}
+PRIVATE_KEYS = {"device_id_hash", "phone_id_hash", "captured_at", "received_at", "public_key", "signature", "manifest"}
 
 
 def test_web_page_inserts_no_html():
@@ -44,6 +44,7 @@ def keys_of(value) -> set[str]:
 def assert_hides(response, device):
     assert not keys_of(response.json()) & PRIVATE_KEYS
     assert device.id_hash not in response.text
+    assert device.phone_id_hash not in response.text
     assert base64.b64encode(device.public_key).decode() not in response.text
 
 
@@ -61,6 +62,7 @@ def test_no_public_response_exposes_the_device(client, submit):
         client.get("/v1/projects"),
         client.get("/v1/project-map?west=120&south=14&east=121&north=15&zoom=8"),
         client.get("/v1/project-filters"),
+        client.get("/v1/capture-log"),
     ]
     for response in responses:
         assert response.is_success

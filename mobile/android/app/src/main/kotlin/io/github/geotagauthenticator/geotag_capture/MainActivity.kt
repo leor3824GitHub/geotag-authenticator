@@ -22,8 +22,9 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "geotag/device_key")
             .setMethodCallHandler { call, result ->
-                val task: () -> Any = when (call.method) {
+                val task: () -> Any? = when (call.method) {
                     "publicKey" -> DeviceKey::describe
+                    "phoneIdHash" -> ({ PhoneId.hash(applicationContext) })
                     "sign" -> ({ DeviceKey.sign(call.arguments as ByteArray) })
                     else -> return@setMethodCallHandler result.notImplemented()
                 }
@@ -51,7 +52,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Runs a slow task off the main thread, and answers Flutter on it. */
-    private fun ExecutorService.answer(result: MethodChannel.Result, errorCode: String, task: () -> Any) = execute {
+    private fun ExecutorService.answer(result: MethodChannel.Result, errorCode: String, task: () -> Any?) = execute {
         try {
             val value = task()
             runOnUiThread { result.success(value) }

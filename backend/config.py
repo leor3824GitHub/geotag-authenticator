@@ -47,6 +47,11 @@ class Settings:
     rate_limits: dict[str, int] = field(
         default_factory=lambda: {"captures": 60, "files": 30, "sign_in": 30, "other": 300})
 
+    # Integrity tokens a day from one network address. Google allows 10,000 a day for the whole app by default.
+    max_tokens_per_day: int = 1000
+    # Captures from an older app are stored as unchecked. Raise it to retire a release with a security problem.
+    min_app_version: int = 1
+
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ
@@ -61,4 +66,5 @@ class Settings:
             seed_file=env.get("SEED_FILE", cls.seed_file),
             sign_in=read_sign_in(env),
             maintainers=read_maintainers(env.get("MAINTAINERS", "")),
+            min_app_version=int(env.get("MIN_APP_VERSION") or cls.min_app_version),
         )

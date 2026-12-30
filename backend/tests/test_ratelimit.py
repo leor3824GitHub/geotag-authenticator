@@ -34,6 +34,7 @@ def refused(response):
     ("POST", "/v1/uploads", {"files": {"export": ("e.zip", b"x", "application/zip")}}),
     ("GET", "/auth/github/login"),
     ("GET", "/v1/projects"),
+    ("GET", "/healthz"),
     ("GET", "/v1/verify/VT-0000-00"),
     ("PUT", "/v1/me/name", {"json": {"public_name": None}}),
 ], ids=lambda r: f"{r[0]} {r[1]}")
@@ -44,8 +45,8 @@ def test_each_route_has_a_limit(visit, request_):
     assert int(response.headers["retry-after"]) > 0
 
 
-def test_pages_and_the_health_check_have_no_limit(visit):
-    assert all(visit("GET", path).status_code == 200 for path in ["/", "/projects", "/healthz"] * 3)
+def test_pages_have_no_limit(visit):
+    assert all(visit("GET", path).status_code == 200 for path in ["/", "/projects"] * 3)
 
 
 def test_groups_and_addresses_are_counted_apart(visit):

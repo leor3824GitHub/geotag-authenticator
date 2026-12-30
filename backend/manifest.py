@@ -18,6 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from errors import api_error
 
 MAX_MANIFEST_CHARS = 4096
+# Before the app existed. Dates near year 1 also cannot be read back once converted to Manila time.
+EARLIEST_CAPTURE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 ContractId = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")]
@@ -37,6 +39,9 @@ class Manifest(BaseModel):
     is_mock_location: bool
     image_sha256: Sha256Hex
     report: Literal["matches_claim", "no_project", "substandard"] | None
+    # Stays the same when the app is installed again, unlike the signing key. Null or missing: the phone gave
+    # none, or an older app signed this. Only attestation makes it believable.
+    phone_id_hash: Sha256Hex | None = None
 
     @property
     def captured_time(self) -> datetime:

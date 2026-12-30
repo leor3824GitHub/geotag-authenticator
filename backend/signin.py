@@ -65,20 +65,23 @@ def fetch_json(url: str, *, form: dict | None = None, token: str | None = None) 
         return json.loads(reply.read(MAX_REPLY_BYTES))
 
 
-class HideAnswers(logging.Filter):
-    """Drops the query from logged sign-in requests, because it holds the provider's one-time code."""
+class HidePrivate(logging.Filter):
+    """Drops visitors' addresses from the access log, and the query of sign-in requests, which holds a one-time code."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         # uvicorn logs (client, method, path with query, HTTP version, status).
-        if isinstance(record.args, tuple) and len(record.args) == 5 and str(record.args[2]).startswith("/auth/"):
-            record.args = (*record.args[:2], record.args[2].split("?")[0], *record.args[3:])
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            _, method, path, *rest = record.args
+            if str(path).startswith("/auth/"):
+                path = path.split("?")[0]
+            record.args = ("-", method, path, *rest)
         return True
 
 
-def hide_answers_in_logs() -> None:
+def hide_private_in_logs() -> None:
     access = logging.getLogger("uvicorn.access")
-    if not any(isinstance(f, HideAnswers) for f in access.filters):
-        access.addFilter(HideAnswers())
+    if not any(isinstance(f, HidePrivate) for f in access.filters):
+        access.addFilter(HidePrivate())
 
 
 def sha256_hex(text: str) -> str:
@@ -92,6 +95,25 @@ def current_account(conn: Connection, request: Request) -> dict | None:
 
 def is_maintainer(settings: Settings, account: dict) -> bool:
     return f"{account['provider']}:{account['provider_account_id']}" in settings.maintainers
+
+
+def require_account(conn: Connection, request: Request) -> dict:
+    account = current_account(conn, request)
+    if not account:
+        raise api_error(401, "sign_in_required", "Sign in first.")
+    return account
+
+
+def require_maintainer(settings: Settings, conn: Connection, request: Request) -> dict:
+    account = require_account(conn, request)
+    if not is_maintainer(settings, account):
+        raise api_error(403, "maintainer_required", "Only a maintainer can do this.")
+    return account
+
+
+def person(name: str | None, provider: str, is_username: bool) -> dict:
+    """Someone as the public logs show them. Never their account ID."""
+    return {"name": name, "provider": PROVIDERS[provider].label, "name_is_username": is_username}
 
 
 def same_origin(settings: Settings) -> Callable[[Request], None]:
@@ -226,9 +248,7 @@ def create_router(settings: Settings, pool: ConnectionPool, fetch: Fetch = fetch
     def set_name(body: PublicName, request: Request):
         name = tidy_name(body.public_name)
         with pool.connection() as conn:
-            account = current_account(conn, request)
-            if not account:
-                raise api_error(401, "sign_in_required", "Sign in first.")
+            account = require_account(conn, request)
             store.set_public_name(conn, account["id"], name, name is not None and name == account["username"])
             return describe(current_account(conn, request))
 

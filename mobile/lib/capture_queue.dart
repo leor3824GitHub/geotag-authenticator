@@ -106,7 +106,11 @@ class CaptureQueue extends ChangeNotifier {
     final bytes = await photo.readAsBytes();
     await _sign(
       capture,
-      details.toManifest(deviceIdHash: await _trust.deviceIdHash(), imageSha256: sha256Hex(bytes)),
+      details.toManifest(
+        deviceIdHash: await _trust.deviceIdHash(),
+        phoneIdHash: await _trust.phoneIdHash(),
+        imageSha256: sha256Hex(bytes),
+      ),
     );
     try {
       await photoOf(capture).writeAsBytes(bytes, flush: true);
@@ -218,7 +222,11 @@ class CaptureQueue extends ChangeNotifier {
 
   Future<void> _sign(QueuedCapture capture, Map<String, Object?> fields) async {
     final key = await _trust.publicKey();
-    final manifest = canonicalJson({...fields, 'device_id_hash': sha256Hex(key)});
+    final manifest = canonicalJson({
+      ...fields,
+      'device_id_hash': sha256Hex(key),
+      'phone_id_hash': await _trust.phoneIdHash(),
+    });
     final signature = await _trust.sign(manifest);
     capture
       ..manifest = manifest

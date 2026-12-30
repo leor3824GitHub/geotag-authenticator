@@ -31,7 +31,7 @@ def grid_projects(app_client, database_url):
         )
     yield
     with psycopg.connect(database_url) as conn:
-        conn.execute("TRUNCATE captures, challenges")
+        conn.execute("TRUNCATE captures, challenges CASCADE")
         conn.execute("DELETE FROM projects WHERE contract_id LIKE 'GRID-%'")
 
 

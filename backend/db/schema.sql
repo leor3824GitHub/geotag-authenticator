@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS captures (
     verification_code   text NOT NULL UNIQUE,
     contract_id         text REFERENCES projects,
     device_id_hash      text NOT NULL,
+    phone_id_hash       text,  -- NULL when the phone gave none; such captures never count toward a status
     capture_mode        text NOT NULL CHECK (capture_mode IN ('ONLINE', 'OFFLINE')),
     captured_at         timestamptz NOT NULL,
     received_at         timestamptz NOT NULL DEFAULT now(),
@@ -85,8 +86,11 @@ CREATE TABLE IF NOT EXISTS captures (
     manifest            text NOT NULL,
     manifest_sha256     text NOT NULL UNIQUE,
     signature           bytea NOT NULL,
-    public_key          bytea NOT NULL
+    public_key          bytea NOT NULL,
+    hidden_at           timestamptz  -- a maintainer hid it; the reason is in capture_reviews
 );
+ALTER TABLE captures ADD COLUMN IF NOT EXISTS phone_id_hash text;
+ALTER TABLE captures ADD COLUMN IF NOT EXISTS hidden_at timestamptz;
 CREATE INDEX IF NOT EXISTS captures_contract_id ON captures (contract_id);
 CREATE INDEX IF NOT EXISTS captures_image_sha256 ON captures (image_sha256);
 
@@ -153,3 +157,14 @@ CREATE TABLE IF NOT EXISTS upload_changes (
 );
 ALTER TABLE upload_changes ADD COLUMN IF NOT EXISTS related text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS upload_changes_contract_id ON upload_changes (contract_id);
+
+-- Every time a maintainer hid a capture or showed it again. Public, and never edited.
+CREATE TABLE IF NOT EXISTS capture_reviews (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    capture_id   bigint NOT NULL REFERENCES captures,
+    hidden       boolean NOT NULL,  -- false when it was shown again
+    reason       text NOT NULL,
+    reviewed_by  bigint NOT NULL REFERENCES accounts,
+    reviewed_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS capture_reviews_capture_id ON capture_reviews (capture_id);

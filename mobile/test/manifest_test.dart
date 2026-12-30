@@ -26,6 +26,7 @@ void main() {
     );
     final manifest = details.toManifest(
       deviceIdHash: fields['device_id_hash'] as String,
+      phoneIdHash: fields['phone_id_hash'] as String,
       imageSha256: sha256Hex(utf8.encode('example image bytes')),
     );
     expect(canonicalJson(manifest), vector['canonical']);

@@ -67,8 +67,8 @@ test('takes, signs and sends a photo, labeled as simulated', async ({ request })
   await phone.tap(/^Synthetic sample: flood control structure\n.*SAMPLE-0001/);
   await phone.tap('Take photo');
   await phone.tap('Sign and send');
-  const { label } = await phone.see(/VT-\w{4}-\w{2}/);
-  const code = /VT-\w{4}-\w{2}/.exec(label)![0];
+  const { label } = await phone.see(/VT-\w{4}-\w{4}/);
+  const code = /VT-\w{4}-\w{4}/.exec(label)![0];
 
   const { capture } = await (await request.get(`${SERVER}/v1/verify/${code}`)).json();
   expect(capture).toMatchObject({

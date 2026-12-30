@@ -1,8 +1,10 @@
+import io
 import json
 from pathlib import Path
 
 import pytest
 from conftest import Device, make_photo
+from PIL import Image
 
 # The phone's tests read this file too.
 GEOFENCE = json.loads(Path(__file__).with_name("geofence_v1.json").read_text(encoding="utf-8"))
@@ -72,8 +74,43 @@ def test_recycled_photo_does_not_count(submit, db, consensus):
     assert consensus() == "CORROBORATED"
 
 
+def test_near_blank_photos_do_not_count(submit, consensus):
+    def blank(shade):
+        out = io.BytesIO()
+        Image.new("RGB", (640, 480), (shade, 0, 0)).save(out, "PNG")
+        return out.getvalue()
+
+    submit(photo=blank(0), report="no_project")
+    submit(photo=blank(1), report="no_project")
+    submit(report="no_project")
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
 def test_recycled_photo_does_not_flag_discrepancy(submit, consensus):
     submit(photo=make_photo(1), report="no_project")
+    submit(photo=make_photo(1), report="no_project")
+    assert consensus() is None
+
+
+@pytest.mark.parametrize("status", ["MOCK_DEV", "UNAVAILABLE"])
+def test_a_copy_from_an_unchecked_phone_cannot_stop_an_honest_report(submit, consensus, attestor, status):
+    attestor.status = status
+    submit(photo=make_photo(1, quality=50), report="matches_claim")
+    attestor.status = "PASS"
+    honest = submit(photo=make_photo(1), report="no_project").json()
+    assert honest["status"] == "FLAGGED_DUPLICATE"  # still labeled, because the photos do look alike
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_an_unchecked_copy_in_between_does_not_make_a_recycled_photo_count(submit, consensus, attestor):
+    submit(photo=make_photo(1), report="no_project")
+    attestor.status = "UNAVAILABLE"
+    submit(photo=make_photo(1), report="no_project")
+    attestor.status = "PASS"
     submit(photo=make_photo(1), report="no_project")
     assert consensus() is None
 
@@ -90,7 +127,7 @@ def test_geofence_boundary_includes_accuracy(submit):
     # Geofence 100 m + accuracy 10 m. One degree of latitude here is about 110,650 m.
     inside = submit(lat_e7=145_000_000 + 9_850).json()["capture"]
     outside = submit(lat_e7=145_000_000 + 10_050).json()["capture"]
-    assert 100 < inside["distance_m"] < 110 < outside["distance_m"] < 112
+    assert inside["distance_m"] == outside["distance_m"] == 110  # 109.0 and 111.2 m, rounded for the public
     assert (inside["within_geofence"], outside["within_geofence"]) == (True, False)
 
 
@@ -107,6 +144,22 @@ def test_discrepancy_needs_two_devices(submit, consensus):
     assert consensus() is None
     submit(report="substandard")
     assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_one_phone_with_a_new_key_is_still_one_phone(submit, consensus):
+    phone = Device().phone_id_hash  # clearing the app's data makes a new key, but not a new phone
+    submit(report="no_project", phone_id_hash=phone)
+    submit(report="no_project", phone_id_hash=phone)
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+@pytest.mark.parametrize("missing", [None, ...], ids=["null", "older app"])
+def test_a_capture_without_a_phone_id_is_stored_but_does_not_count(submit, consensus, missing):
+    for _ in range(2):
+        assert submit(report="no_project", phone_id_hash=missing).status_code == 201
+    assert consensus() is None
 
 
 def test_offline_reports_do_not_flag_discrepancy(submit, consensus):

@@ -19,15 +19,23 @@ HERE = Path(__file__).parent
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no look-alikes such as 0/O and 1/I/L
 SETUP_LOCK, CAPTURE_LOCK = 7401, 7402
 
+# Public, so it must not help anyone find the contributor: only days, a position to about 1 km, and a distance to
+# 10 m. The geofence test uses the exact values.
 CAPTURE_SELECT = """
-    SELECT c.verification_code, c.contract_id, p.source_contract_id, c.capture_mode, c.captured_at, c.received_at,
-           ST_Y(c.location::geometry) AS latitude, ST_X(c.location::geometry) AS longitude,
-           c.accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
+    SELECT c.verification_code, c.contract_id, p.source_contract_id, c.capture_mode,
+           (c.captured_at AT TIME ZONE %(tz)s)::date AS captured_on,
+           (c.received_at AT TIME ZONE %(tz)s)::date AS received_on,
+           round(ST_Y(c.location::geometry)::numeric, 2)::float8 AS latitude,
+           round(ST_X(c.location::geometry)::numeric, 2)::float8 AS longitude,
+           ceil(c.accuracy_m) AS accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
            d.verification_code AS duplicate_of, c.duplicate_hamming,
            p.name AS project_name, p.withdrawn_at IS NOT NULL AS project_withdrawn, p.source_url, p.source_name, p.source_retrieved,
            ST_Y(p.location::geometry) AS claimed_latitude, ST_X(p.location::geometry) AS claimed_longitude,
-           p.geofence_m, ST_Distance(c.location, p.location) AS distance_m,
-           ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
+           p.geofence_m, round(ST_Distance(c.location, p.location) / 10) * 10 AS distance_m,
+           ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence,
+           c.hidden_at IS NOT NULL AS hidden,
+           CASE WHEN c.hidden_at IS NOT NULL THEN
+               (SELECT reason FROM capture_reviews WHERE capture_id = c.id ORDER BY id DESC LIMIT 1) END AS hidden_reason
     FROM captures c
     LEFT JOIN projects p USING (contract_id)
     LEFT JOIN captures d ON d.id = c.duplicate_of
@@ -37,13 +45,15 @@ PROJECT_FIELDS = """
     contract_id, source_contract_id, name, agency, ST_Y(location::geometry) AS latitude,
     ST_X(location::geometry) AS longitude, location_note, geofence_m, region, province, district, cities,
     infra_types, source_url, source_name, source_retrieved, withdrawn_at IS NOT NULL AS withdrawn,
-    (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
+    (SELECT count(*) FROM captures WHERE contract_id = p.contract_id AND hidden_at IS NULL) AS capture_count,
+    (SELECT count(*) FROM captures WHERE contract_id = p.contract_id AND hidden_at IS NULL
+        AND attestation_status = 'PASS') AS checked_count
 """
 # Shown on the project page only, where there is room to explain them.
 CONTRACT_FIELDS = """
     contract_status, status_as_of, contract_cost, target_start, target_end, actual_start, actual_end
 """
-HAS_PHOTOS = "EXISTS (SELECT 1 FROM captures WHERE contract_id = p.contract_id)"
+HAS_PHOTOS = "EXISTS (SELECT 1 FROM captures WHERE contract_id = p.contract_id AND hidden_at IS NULL)"
 SEED_DEFAULTS = {
     "source_contract_id": None, "source_name": None, "source_retrieved": None, "location_note": None,
     "region": None, "province": None, "district": None, "cities": [], "infra_types": [],
@@ -65,6 +75,7 @@ HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id)
 
 def set_up(conn: Connection, seed_file: str) -> None:
     """Apply the schema, and load the seed file (a path relative to backend/) if it is not the one loaded last."""
+    conn.execute("SET LOCAL statement_timeout = 0")  # a large table can take longer than a request may
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
     seed = (HERE / seed_file).read_bytes()
@@ -108,7 +119,7 @@ def find_project_codes(conn: Connection, either_id: str) -> list[str]:
     return [either_id] if either_id in codes else codes
 
 
-def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
+def get_project(conn: Connection, contract_id: str, tz: str, phash_threshold: int) -> dict | None:
     project = conn.execute(
         f"SELECT {PROJECT_FIELDS}, {CONTRACT_FIELDS} FROM projects p WHERE contract_id = %s", (contract_id,)
     ).fetchone()
@@ -120,7 +131,7 @@ def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
             """,
             (project["source_contract_id"], contract_id),
         ).fetchall()
-        project["consensus"] = get_consensus(conn, contract_id, tz)
+        project["consensus"] = get_consensus(conn, contract_id, tz, phash_threshold)
     return project
 
 
@@ -293,27 +304,35 @@ def filter_choices(conn: Connection, filters: Filters) -> dict:
     }
 
 
-def get_consensus(conn: Connection, contract_id: str, tz: str) -> dict:
+def get_consensus(conn: Connection, contract_id: str, tz: str, phash_threshold: int) -> dict:
     # Days use the server's receipt time, which a device cannot fake.
     row = conn.execute(
         """
         WITH eligible AS (
-            SELECT c.report, c.device_id_hash, (c.received_at AT TIME ZONE %(tz)s)::date AS day
+            SELECT c.report, c.phone_id_hash, (c.received_at AT TIME ZONE %(tz)s)::date AS day
             FROM captures c JOIN projects p USING (contract_id)
             WHERE c.contract_id = %(contract_id)s
               AND c.capture_mode = 'ONLINE'
               AND c.attestation_status = 'PASS'
               AND NOT c.is_mock_location
-              AND c.duplicate_of IS NULL
+              AND c.phone_id_hash IS NOT NULL
+              AND c.hidden_at IS NULL
+              -- Only an earlier capture from a checked phone stops this one from counting. Otherwise anyone could
+              -- sign copies of posted photos, without the app, to keep honest reports out.
+              AND (c.duplicate_of IS NULL OR NOT EXISTS (
+                  SELECT 1 FROM captures e
+                  WHERE e.id < c.id AND e.attestation_status = 'PASS' AND e.hidden_at IS NULL
+                    AND bit_count(e.phash # c.phash) <= %(threshold)s))
+              AND c.phash IS NOT NULL  -- too little detail to tell whether it is a duplicate
               AND ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m)
         )
-        SELECT count(DISTINCT device_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
+        SELECT count(DISTINCT phone_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
                AND count(DISTINCT day) FILTER (WHERE report = 'matches_claim') >= 2 AS corroborated,
-               count(DISTINCT device_id_hash)
+               count(DISTINCT phone_id_hash)
                    FILTER (WHERE report IN ('no_project', 'substandard')) >= 2 AS discrepancy_flagged
         FROM eligible
         """,
-        {"contract_id": contract_id, "tz": tz},
+        {"contract_id": contract_id, "tz": tz, "threshold": phash_threshold},
     ).fetchone()
     # When both hold, lead with the one that asks for human review.
     status = (
@@ -336,15 +355,22 @@ def create_challenge(conn: Connection, device_id_hash: str, contract_id: str | N
     ).fetchone()
 
 
+NONCE_USABLE = """
+    nonce = %s AND device_id_hash = %s AND used_at IS NULL AND expires_at > now()
+    AND (contract_id IS NULL OR contract_id = %s)
+"""
+
+
+def is_nonce_usable(conn: Connection, manifest: Manifest, project_code: str | None) -> bool:
+    """An early look that uses nothing up. Only consume_nonce decides."""
+    return conn.execute(f"SELECT 1 FROM challenges WHERE {NONCE_USABLE}",
+                        (manifest.nonce, manifest.device_id_hash, project_code)).fetchone() is not None
+
+
 def consume_nonce(conn: Connection, manifest: Manifest, project_code: str | None) -> dict | None:
     """Mark the nonce used, in one statement so that it cannot be used twice."""
     return conn.execute(
-        """
-        UPDATE challenges SET used_at = now()
-        WHERE nonce = %s AND device_id_hash = %s AND used_at IS NULL AND expires_at > now()
-          AND (contract_id IS NULL OR contract_id = %s)
-        RETURNING issued_at
-        """,
+        f"UPDATE challenges SET used_at = now() WHERE {NONCE_USABLE} RETURNING issued_at",
         (manifest.nonce, manifest.device_id_hash, project_code),
     ).fetchone()
 
@@ -354,51 +380,79 @@ def lock_captures(conn: Connection) -> None:
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (CAPTURE_LOCK,))
 
 
-def find_similar(conn: Connection, phash: str | None, threshold: int) -> dict | None:
+def find_similar(conn: Connection, phash: str | None, threshold: int, *, originals_first: bool = False) -> dict | None:
+    """The closest capture. With `originals_first`, one marked as a duplicate comes after any that is not."""
     if phash is None:
         return None
     return conn.execute(
         """
         SELECT id, verification_code, hamming
-        FROM (SELECT id, verification_code, bit_count(phash # %s::text::bit(64)) AS hamming
-              FROM captures WHERE phash IS NOT NULL) s
-        WHERE hamming <= %s ORDER BY hamming, id LIMIT 1
+        FROM (SELECT id, verification_code, duplicate_of, bit_count(phash # %s::text::bit(64)) AS hamming
+              FROM captures WHERE phash IS NOT NULL AND hidden_at IS NULL) s
+        WHERE hamming <= %s ORDER BY %s AND duplicate_of IS NOT NULL, hamming, id LIMIT 1
         """,
-        (phash, threshold),
+        (phash, threshold, originals_first),
     ).fetchone()
 
 
 def find_exact(conn: Connection, image_sha256: str) -> dict | None:
     return conn.execute(
-        "SELECT id, verification_code, 0 AS hamming FROM captures WHERE image_sha256 = %s ORDER BY id LIMIT 1",
+        "SELECT id, verification_code, 0 AS hamming, duplicate_of, attestation_status FROM captures "
+        "WHERE image_sha256 = %s AND hidden_at IS NULL ORDER BY id LIMIT 1",
         (image_sha256,),
     ).fetchone()
 
 
-def get_capture(conn: Connection, code: str) -> dict | None:
-    return conn.execute(CAPTURE_SELECT + " WHERE c.verification_code = %s", (code,)).fetchone()
+def match_image(conn: Connection, image_sha256: str, phash: str | None, threshold: int) -> tuple[dict | None, dict | None]:
+    """The capture to show for a photo, and the capture of exactly this file, if any.
+
+    Anyone can sign a copy of someone's photo with false details. So an unchecked capture that was marked as a
+    duplicate gives way to the earlier capture that it resembles.
+    """
+    exact = find_exact(conn, image_sha256)
+    if exact and (exact["duplicate_of"] is None or exact["attestation_status"] == "PASS"):
+        return exact, exact
+    similar = find_similar(conn, phash, threshold, originals_first=True)
+    if exact and similar and similar["id"] >= exact["id"]:
+        similar = None  # only an earlier capture can be the original
+    return similar or exact, exact
+
+
+def get_capture(conn: Connection, code: str, tz: str) -> dict | None:
+    return conn.execute(CAPTURE_SELECT + " WHERE c.verification_code = %(code)s", {"code": code, "tz": tz}).fetchone()
 
 
 def list_captures(conn: Connection, contract_id: str, tz: str, limit: int, offset: int) -> dict:
-    """A project's captures, newest first. Leaves out times, positions and anything that links one device's captures."""
-    total = conn.execute("SELECT count(*) AS n FROM captures WHERE contract_id = %s", (contract_id,)).fetchone()["n"]
+    """A project's captures: those from checked phones first, then newest first.
+
+    Leaves out times, positions and anything that links one device's captures.
+    """
+    counts = conn.execute(
+        """
+        SELECT count(*) AS total, count(*) FILTER (WHERE attestation_status = 'PASS') AS checked
+        FROM captures WHERE contract_id = %s AND hidden_at IS NULL
+        """,
+        (contract_id,),
+    ).fetchone()
     captures = conn.execute(
         """
         SELECT c.verification_code, (c.captured_at AT TIME ZONE %(tz)s)::date AS captured_on, c.capture_mode,
                c.attestation_status, c.is_mock_location, c.duplicate_of IS NOT NULL AS is_duplicate,
                ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
         FROM captures c JOIN projects p USING (contract_id)
-        WHERE c.contract_id = %(contract_id)s
-        ORDER BY captured_on DESC, c.verification_code  -- not by time, which the order would reveal
+        WHERE c.contract_id = %(contract_id)s AND c.hidden_at IS NULL
+        ORDER BY c.attestation_status = 'PASS' DESC, captured_on DESC, c.verification_code  -- not by time, which the order would reveal
         LIMIT %(limit)s OFFSET %(offset)s
         """,
         {"contract_id": contract_id, "tz": tz, "limit": limit, "offset": offset},
     ).fetchall()
-    return {"total": total, "captures": captures}
+    return {**counts, "captures": captures}
 
 
-def get_capture_by_manifest(conn: Connection, manifest_sha256: str) -> dict | None:
-    return conn.execute(CAPTURE_SELECT + " WHERE c.manifest_sha256 = %s", (manifest_sha256,)).fetchone()
+def get_capture_by_manifest(conn: Connection, manifest_sha256: str, tz: str) -> dict | None:
+    return conn.execute(
+        CAPTURE_SELECT + " WHERE c.manifest_sha256 = %(sha256)s", {"sha256": manifest_sha256, "tz": tz}
+    ).fetchone()
 
 
 def insert_capture(
@@ -408,6 +462,7 @@ def insert_capture(
     params = {
         "contract_id": project_code,  # the signed manifest may hold the contract ID instead
         "device_id_hash": manifest.device_id_hash,
+        "phone_id_hash": manifest.phone_id_hash,
         "capture_mode": "ONLINE" if manifest.nonce else "OFFLINE",
         "captured_at": manifest.captured_time,
         "lat": manifest.lat_e7 / 1e7,
@@ -426,15 +481,15 @@ def insert_capture(
         "public_key": public_key,
     }
     while True:
-        chars = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        chars = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
         row = conn.execute(
             """
             INSERT INTO captures (
-                verification_code, contract_id, device_id_hash, capture_mode, captured_at, location,
+                verification_code, contract_id, device_id_hash, phone_id_hash, capture_mode, captured_at, location,
                 accuracy_m, is_mock_location, report, attestation_status, image_sha256, phash,
                 duplicate_of, duplicate_hamming, manifest, manifest_sha256, signature, public_key)
             VALUES (
-                %(code)s, %(contract_id)s, %(device_id_hash)s, %(capture_mode)s, %(captured_at)s,
+                %(code)s, %(contract_id)s, %(device_id_hash)s, %(phone_id_hash)s, %(capture_mode)s, %(captured_at)s,
                 ST_Point(%(lon)s, %(lat)s, 4326)::geography,
                 %(accuracy_m)s, %(is_mock_location)s, %(report)s, %(attestation_status)s, %(image_sha256)s,
                 %(phash)s::text::bit(64), %(duplicate_of)s, %(duplicate_hamming)s, %(manifest)s,
@@ -446,6 +501,33 @@ def insert_capture(
         ).fetchone()
         if row:
             return row["verification_code"]
+
+
+def set_hidden(conn: Connection, code: str, hidden: bool, account_id: int, reason: str) -> bool:
+    """Hide a capture or show it again, and record who did it. False when it is unknown or already so."""
+    return conn.execute(
+        """
+        WITH changed AS (
+            UPDATE captures SET hidden_at = CASE WHEN %(hidden)s THEN now() END
+            WHERE verification_code = %(code)s AND (hidden_at IS NOT NULL) <> %(hidden)s RETURNING id
+        )
+        INSERT INTO capture_reviews (capture_id, hidden, reason, reviewed_by)
+        SELECT id, %(hidden)s, %(reason)s, %(account_id)s FROM changed RETURNING id
+        """,
+        {"code": code, "hidden": hidden, "account_id": account_id, "reason": reason},
+    ).fetchone() is not None
+
+
+def list_capture_reviews(conn: Connection, limit: int, offset: int) -> list[dict]:
+    return conn.execute(
+        """
+        SELECT c.verification_code, r.hidden, r.reason, r.reviewed_at,
+               a.public_name, a.provider, a.name_is_username
+        FROM capture_reviews r JOIN captures c ON c.id = r.capture_id JOIN accounts a ON a.id = r.reviewed_by
+        ORDER BY r.id DESC LIMIT %s OFFSET %s
+        """,
+        (limit, offset),
+    ).fetchall()
 
 
 def start_session(conn: Connection, provider: str, provider_account_id: str, username: str | None,

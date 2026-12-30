@@ -1,5 +1,7 @@
 import io
 
+import imaging
+import pytest
 from conftest import make_photo
 from PIL import Image
 
@@ -59,3 +61,37 @@ def test_recycled_photo_is_flagged_on_submission_only(client, submit):
         assert body["status"] == "FLAGGED_DUPLICATE"
         assert body["capture"]["duplicate_of"] == original["verification_code"]
     assert check(client, photo)["status"] == "CRYPTO_VERIFIED"
+
+
+@pytest.mark.parametrize("quality", [50, 40])  # the attacker's own file, and another copy of the photo
+def test_a_signed_copy_cannot_replace_the_original(client, submit, attestor, quality):
+    original = submit(photo=make_photo(1)).json()["verification_code"]
+    attestor.status = "UNAVAILABLE"
+    later = submit(photo=make_photo(1, quality=50), offline=True, lat_e7=100_000_000).json()["verification_code"]
+    result = check(client, make_photo(1, quality=quality))
+    assert (result["status"], result["capture"]["verification_code"]) == ("DERIVED_MATCH", original)
+    assert result["later_copy"] == (later if quality == 50 else None)
+
+
+def test_a_checked_capture_keeps_its_exact_match(client, submit, attestor):
+    attestor.status = "UNAVAILABLE"
+    submit(photo=make_photo(1, quality=50), offline=True)
+    attestor.status = "PASS"
+    code = submit(photo=make_photo(1)).json()["verification_code"]
+    result = check(client, make_photo(1))
+    assert (result["status"], result["capture"]["verification_code"]) == ("CRYPTO_VERIFIED", code)
+    assert result["later_copy"] is None
+
+
+def test_only_a_few_photos_are_read_at_once(client, monkeypatch):
+    monkeypatch.setattr(imaging, "MAX_WAIT_S", 0.01)
+    for _ in range(imaging.MAX_AT_ONCE):
+        assert imaging.reading.acquire(blocking=False)
+    try:
+        response = client.post("/v1/verify/image", files={"image": ("p.jpg", make_photo(1))})
+        assert (response.status_code, response.json()["detail"]["code"]) == (503, "server_busy")
+    finally:
+        for _ in range(imaging.MAX_AT_ONCE):
+            imaging.reading.release()
+    assert client.post("/v1/verify/image", files={"image": ("p.jpg", b"broken")}).status_code == 422
+    assert check(client, make_photo(1))["status"] == "UNLINKED_FORENSIC"  # each turn is given back

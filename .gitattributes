@@ -1,0 +1,2 @@
+# Run inside Linux containers, where a Windows line ending breaks psql commands.
+backend/db/app_role.sql text eol=lf

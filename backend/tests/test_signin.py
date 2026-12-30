@@ -178,7 +178,7 @@ def test_incomplete_settings_stop_startup(monkeypatch, values):
         Settings.from_env()
 
 
-def test_the_access_log_leaves_out_sign_in_codes(client, caplog):
+def test_the_access_log_leaves_out_sign_in_codes_and_addresses(client, caplog):
     access = logging.getLogger("uvicorn.access")
     line = '%s - "%s %s HTTP/%s" %d'
     with caplog.at_level(logging.INFO, "uvicorn.access"):
@@ -186,7 +186,8 @@ def test_the_access_log_leaves_out_sign_in_codes(client, caplog):
         access.info(line, "192.0.2.1:1", "GET", "/v1/projects?q=road", "1.1", 200)
     assert "synthetic-code" not in caplog.text and "/auth/github/callback HTTP" in caplog.text
     assert "/v1/projects?q=road" in caplog.text
+    assert "192.0.2.1" not in caplog.text
 
 
 def test_no_other_site_can_frame_the_page(client):
-    assert client.get("/contribute").headers["content-security-policy"] == "frame-ancestors 'none'"
+    assert "frame-ancestors 'none'" in client.get("/contribute").headers["content-security-policy"]

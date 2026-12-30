@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'camera_cache.dart';
 import 'capture_queue.dart';
 import 'config.dart';
 import 'device_trust.dart';
@@ -23,7 +24,7 @@ Future<void> main() async {
   final support = await getApplicationSupportDirectory();
   final queue = CaptureQueue(Directory('${support.path}/captures'), api, trust);
   final appearance = Appearance(File('${support.path}/appearance'));
-  await Future.wait([queue.load(), appearance.load()]);
+  await Future.wait([queue.load(), appearance.load(), getTemporaryDirectory().then(deleteUnsignedPhotos)]);
   runApp(
     CaptureApp(
       api: api,
