@@ -1,0 +1,117 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The app follows the phone's language settings and keeps no setting of its own.
+/// Also list a new language in android/app/src/main/res/xml/locales_config.xml.
+const supportedLanguages = [Locale('en'), Locale('fil')];
+
+Locale resolveLanguage(List<Locale>? preferred, Iterable<Locale> supported) => basicLocaleListResolution([
+  // "tl" is Tagalog, which older phones use for Filipino.
+  for (final locale in preferred ?? const <Locale>[]) locale.languageCode == 'tl' ? const Locale('fil') : locale,
+], supported);
+
+/// Opens the phone's language selector: for this app alone on Android 13 and later, otherwise for the whole phone.
+Future<void> openLanguageSettings() => const MethodChannel('geotag/language').invokeMethod<void>('openSettings');
+
+extension Translate on BuildContext {
+  bool get isFilipino => Localizations.localeOf(this).languageCode == 'fil';
+
+  /// The English text is the key, so a server message that is not listed below still shows in English.
+  String t(String english, [Map<String, Object> values = const {}]) {
+    final text = isFilipino ? filipino[english] ?? english : english;
+    return text.replaceAllMapped(RegExp(r'\{(\w+)\}'), (match) => '${values[match[1]] ?? match[0]}');
+  }
+}
+
+const filipino = {
+  // Home
+  'Change language': 'Palitan ang wika',
+  'The language settings could not be opened. Open them from your phone settings.':
+      'Hindi mabuksan ang language settings. Buksan ito mula sa settings ng phone mo.',
+  'Photograph a public works project': 'Kunan ng photo ang isang public works project',
+  'Your phone signs the photo with its time and location, so that others can check it later. '
+          'Anyone with the code can see where and when it was taken.':
+      'Sina-sign ng phone mo ang photo kasama ang oras at location nito, para ma-check ito ng iba. '
+      'Makikita ng sinumang may code kung saan at kailan ito kinunan.',
+  'Contract ID (optional)': 'Contract ID (optional)',
+  'Printed on the project billboard': 'Naka-print sa billboard ng project',
+  'Use only letters, numbers, dots, hyphens and underscores.':
+      'Letra, numero, tuldok, gitling (-) at underscore (_) lang ang puwede.',
+  'No project has this contract ID. Check it, or leave it blank.':
+      'Walang project na may ganitong contract ID. I-check ito, o iwanang blangko.',
+  'Open camera': 'Buksan ang camera',
+  'Your captures': 'Mga kuha mo',
+  'Sending…': 'Ipinapadala…',
+  'Send now': 'Ipadala na',
+  'Photos you take appear here with their verification codes.':
+      'Dito lalabas ang mga photo na kinunan mo, kasama ang verification code ng bawat isa.',
+  'An independent civic-tech tool. Not an official portal or audit determination of COA, DBM, DPWH, '
+          'or any Philippine government agency.':
+      'Independent na civic-tech tool ito. Hindi ito opisyal na portal o audit determination ng COA, DBM, DPWH '
+      'o alinmang ahensya ng gobyerno ng Pilipinas.',
+  'Waiting to send': 'Naghihintay maipadala',
+  'Not accepted': 'Hindi tinanggap',
+  'No contract ID': 'Walang contract ID',
+  'Offline capture: lower trust, does not count toward public status':
+      'Offline capture: mas mababa ang tiwala rito, at hindi ito binibilang sa public status',
+  'Resembles an earlier photo': 'Kahawig ng mas naunang photo',
+  'Remove from this phone': 'Alisin sa phone na ito',
+  'QR code for {code}': 'QR code para sa {code}',
+  'Close': 'Isara',
+
+  // Camera
+  'This phone has no rear camera.': 'Walang camera sa likod ang phone na ito.',
+  'Allow camera access for this app in your phone settings.':
+      'Payagan ang app na ito na gumamit ng camera sa settings ng phone mo.',
+  'The camera or location could not start. Go back and try again.':
+      'Hindi nabuksan ang camera o location. Bumalik at subukan ulit.',
+  'Turn on location, then come back here.': 'I-on ang location, tapos bumalik dito.',
+  'Allow precise location access for this app in your phone settings.':
+      'Payagan ang app na ito na gumamit ng precise location sa settings ng phone mo.',
+  'Location stopped working. Check that it is turned on.': 'Tumigil ang location. I-check kung naka-on ito.',
+  'Finding your location…': 'Hinahanap ang location mo…',
+  'Location is accurate to {accuracy} m. It needs {limit} m or better. Move into the open and wait.':
+      '{accuracy} m ang accuracy ng location. Kailangan ay {limit} m o mas mababa. '
+      'Pumunta sa lugar na walang harang at maghintay.',
+  'Location is accurate to {accuracy} m.': '{accuracy} m ang accuracy ng location.',
+  'The photo could not be taken. Go back and try again.': 'Hindi nakunan ang photo. Bumalik at subukan ulit.',
+  'The photo could not be signed and saved. Check free storage and try again.':
+      'Hindi na-sign at na-save ang photo. I-check kung may bakante pang storage at subukan ulit.',
+  'This phone is reporting a simulated location. The capture will be labeled.':
+      'Simulated na location ang ibinibigay ng phone na ito. Lalagyan ng label ang capture.',
+  'No connection to the server. This will be an offline capture, which is lower trust.':
+      'Walang connection sa server. Magiging offline capture ito, na mas mababa ang tiwala.',
+  'Take photo': 'Kunan ng photo',
+  'Retake the photo if it shows faces or license plates.':
+      'Kunan ulit ang photo kung may makikitang mukha o plaka ng sasakyan.',
+  'What did you see? (optional)': 'Ano ang nakita mo? (optional)',
+  'The project matches its record': 'Tugma ang project sa record nito',
+  'I found no project here': 'Wala akong nakitang project dito',
+  'The work appears substandard': 'Mukhang kulang sa kalidad ang gawa',
+  'Sign and send': 'I-sign at ipadala',
+  'Retake': 'Kunan ulit',
+
+  // Why the server did not accept a capture
+  'The server did not accept this capture. The app may need an update.':
+      'Hindi tinanggap ng server ang capture na ito. Baka kailangang i-update ang app.',
+  'No cached project has this contract ID.': 'Walang project sa listahan na may ganitong contract ID.',
+  'GPS accuracy must be 50 m or better.': 'Dapat ay 50 m o mas mababa ang GPS accuracy.',
+  'Capture time is in the future.': 'Mas huli sa kasalukuyang oras ang oras ng capture. I-check ang oras ng phone mo.',
+  'Capture time is before the nonce was issued.':
+      'Mas maaga ang oras ng capture kaysa sa server check. I-check ang oras ng phone mo.',
+  'Image does not match the hash in the manifest.': 'Hindi tugma ang photo sa hash na nasa manifest.',
+  'Device attestation failed.': 'Hindi pumasa sa integrity check ang phone o app.',
+  'Nonce is unknown, expired, already used, or for another device or project.':
+      'Hindi kilala, expired o nagamit na ang nonce, o para ito sa ibang phone o project.',
+  'Image file is too large.': 'Masyadong malaki ang image file.',
+  'Image has too many pixels.': 'Masyadong malaki ang sukat ng image (sobra sa pixels).',
+  'File is not a readable JPEG, PNG or WebP image.': 'Hindi mabasa ang file bilang JPEG, PNG o WebP na image.',
+  'Manifest is too long.': 'Masyadong mahaba ang manifest.',
+  'Manifest is not valid JSON or has an invalid date.': 'Hindi valid na JSON ang manifest, o may maling petsa ito.',
+  'Manifest is not in canonical JSON form.': 'Wala sa canonical JSON na anyo ang manifest.',
+  'A report needs a contract_id.': 'Kailangan ng report ang contract_id.',
+  'Signature or public key could not be decoded.': 'Hindi ma-decode ang signature o public key.',
+  'Public key must be ECDSA P-256.': 'Dapat ay ECDSA P-256 ang public key.',
+  'device_id_hash does not match the public key.': 'Hindi tugma ang device_id_hash sa public key.',
+  'Signature does not match the manifest.': 'Hindi tugma ang signature sa manifest.',
+};

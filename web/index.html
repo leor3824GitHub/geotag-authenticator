@@ -35,6 +35,7 @@
   }
   nav a:hover { color: var(--ink); }
   nav a[aria-current] { color: var(--ink); border-color: var(--ink); }
+  #lang { margin: .4rem 0 .4rem auto; padding: .3rem .7rem; font-size: .9rem; }
   #map { grid-area: 1 / 2 / 3 / 3; position: sticky; top: 0; height: 100vh; background: var(--concrete); z-index: 0; }
   h1, h2 { font-family: var(--sign); line-height: 1.15; margin: 0; text-wrap: balance; }
   h1 { font-size: 2rem; }
@@ -105,7 +106,7 @@
 
   @media (max-width: 52rem) {
     body { display: flex; flex-direction: column; }
-    nav { padding: .25rem 1.1rem 0; }
+    nav { padding: .25rem 1.1rem 0; gap: 1.1rem; }
     .panel { padding: 1.25rem 1.1rem 2rem; }
     #map { position: relative; height: 60vh; flex: none; }
     /* When looking for a project, the map comes first. */
@@ -116,63 +117,64 @@
 </style>
 </head>
 <body>
-<nav aria-label="Main">
-  <a href="/" data-nav="check">Check a photo</a>
-  <a href="/projects" data-nav="projects">Find a project</a>
+<nav aria-label="Main" data-t="aria-label">
+  <a href="/" data-nav="check" data-t>Check a photo</a>
+  <a href="/projects" data-nav="projects" data-t>Find a project</a>
+  <button type="button" class="quiet" id="lang"></button>
 </nav>
 <main class="panel">
   <section id="check">
-  <h1 tabindex="-1">Check a project photo</h1>
-  <p>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
+  <h1 tabindex="-1" data-t>Check a project photo</h1>
+  <p data-t>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
 
   <label class="drop" id="drop">
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
-    <strong><span class="mouse">Drop or paste a photo, or choose one</span><span class="touch">Choose a photo</span></strong>
-    <span class="note">JPEG, PNG or WebP, up to 20 MB</span>
+    <strong><span class="mouse" data-t>Drop or paste a photo, or choose one</span><span class="touch" data-t>Choose a photo</span></strong>
+    <span class="note" data-t>JPEG, PNG or WebP, up to 20 MB</span>
   </label>
-  <p class="note">The photo is sent to this server to be compared. It is not stored.</p>
+  <p class="note" data-t>The photo is sent to this server to be compared. It is not stored.</p>
 
   <form id="lookup">
-    <label for="code">Or enter the code printed with the photo</label>
+    <label for="code" data-t>Or enter the code printed with the photo</label>
     <div class="row">
       <input id="code" placeholder="VT-8K2M-9P" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-      <button>Look up</button>
+      <button data-t>Look up</button>
     </div>
   </form>
   </section>
 
   <section id="projects" hidden>
-    <h1 tabindex="-1">Find a project</h1>
-    <p>These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.</p>
+    <h1 tabindex="-1" data-t>Find a project</h1>
+    <p data-t>These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.</p>
     <form id="search" role="search">
-      <label for="q">Project name, agency or contract ID</label>
+      <label for="q" data-t>Project name, agency or contract ID</label>
       <div class="row">
         <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false">
-        <button type="button" class="quiet" id="near" aria-pressed="false">Near me</button>
+        <button type="button" class="quiet" id="near" aria-pressed="false" data-t>Near me</button>
       </div>
-      <p class="note" id="nearnote">Near me sends your location rounded to about 1 km, only to sort this list.</p>
+      <p class="note" data-t>Near me sends your location rounded to about 1 km, only to sort this list.</p>
     </form>
   </section>
 
   <p id="busy" role="status"></p>
-  <section id="found" hidden aria-label="Projects">
+  <section id="found" hidden aria-label="Projects" data-t="aria-label">
     <p class="note" id="count" role="status"></p>
     <ul id="list"></ul>
   </section>
   <section id="result" hidden aria-labelledby="headline">
-    <img id="preview" alt="The photo you checked" hidden>
+    <img id="preview" alt="The photo you checked" data-t="alt" hidden>
     <h2 id="headline" tabindex="-1"></h2>
     <p class="status" id="status"></p>
     <p id="message"></p>
     <div id="details"></div>
   </section>
 
-  <footer class="note">
+  <footer class="note" data-t>
     This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH,
     or any Philippine government agency. Results describe technical checks, not legal findings.
   </footer>
 </main>
-<div id="map" role="region" aria-label="Map of project and photo locations"></div>
+<div id="map" role="region" aria-label="Map of project and photo locations" data-t="aria-label"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -181,6 +183,111 @@
 const $ = (id) => document.getElementById(id);
 const MAX_BYTES = 20 * 1024 * 1024;
 const PHILIPPINES = [[4.6, 116.9], [21.1, 126.6]];
+
+/* Language. English text is the key, so anything untranslated still shows in English. */
+const FIL = {
+  "Main": "Pangunahing menu",
+  "Check a photo": "Photo check",
+  "Find a project": "Mga project",
+  "Check a project photo": "I-check ang photo ng project",
+  "See whether a photo of a public works project matches one that was signed on a phone when it was taken.": "Alamin kung ang photo ng isang public works project ay tugma sa photo na na-sign sa phone noong kinunan ito.",
+  "Drop or paste a photo, or choose one": "I-drop o i-paste ang photo, o pumili ng isa",
+  "Choose a photo": "Pumili ng photo",
+  "JPEG, PNG or WebP, up to 20 MB": "JPEG, PNG o WebP, hanggang 20 MB",
+  "The photo is sent to this server to be compared. It is not stored.": "Ipapadala ang photo sa server na ito para maikumpara. Hindi ito itinatago.",
+  "Or enter the code printed with the photo": "O i-type ang code na naka-print kasama ng photo",
+  "Look up": "Hanapin",
+  "These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.": "Kinopya ang mga record na ito mula sa public sources, at puwedeng may mali o luma na. Kahit nasa listahan ang project, hindi ibig sabihin na nagawa na ito.",
+  "Project name, agency or contract ID": "Pangalan ng project, ahensya o contract ID",
+  "Near me": "Malapit sa akin",
+  "Near me sends your location rounded to about 1 km, only to sort this list.": "Kapag pinindot ang Malapit sa akin, ipapadala ang location mo na naka-round sa mga 1 km, para lang maayos ang listahang ito.",
+  "Projects": "Mga project",
+  "The photo you checked": "Ang photo na chineck mo",
+  "This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH, or any Philippine government agency. Results describe technical checks, not legal findings.": "Independent na civic-tech tool ito. Hindi ito opisyal na portal o audit determination ng COA, DBM, DPWH o alinmang ahensya ng gobyerno ng Pilipinas. Technical checks ang inilalarawan ng mga resulta, hindi legal na findings.",
+  "Map of project and photo locations": "Mapa ng location ng mga project at photo",
+  "Zoom in": "Palakihin ang mapa",
+  "Zoom out": "Paliitin ang mapa",
+  "Exact copy of a signed photo": "Eksaktong kopya ng signed photo",
+  "Looks like a signed photo": "Kamukha ng isang signed photo",
+  "No matching signed photo": "Walang katugmang signed photo",
+  "Signed, but resembles an earlier photo": "Signed, pero kahawig ng mas naunang photo",
+  "The project matches its record": "Tugma ang project sa record nito",
+  "No project was found at the site": "Walang nakitang project sa site",
+  "The work appears substandard": "Mukhang kulang sa kalidad ang gawa",
+  "Corroborated: at least 3 devices, over 2 or more days, reported that the project matches its record.": "Corroborated: hindi bababa sa 3 device, sa 2 o higit pang magkaibang araw, ang nag-report na tugma ang project sa record nito.",
+  "Flagged for manual review: at least 2 devices reported a discrepancy. This is not a finding of wrongdoing.": "Para sa manual review: hindi bababa sa 2 device ang nag-report ng pagkakaiba sa record. Hindi ito nangangahulugang may ginawang mali ang sinuman.",
+  "No public status yet: there are not enough eligible captures.": "Wala pang public status: kulang pa ang mga photo na puwedeng bilangin.",
+  "Open the source record": "Buksan ang source record",
+  "Project record": "Record ng project",
+  "Photo location": "Location ng photo",
+  "The phone and app passed an integrity check.": "Pumasa sa integrity check ang phone at app.",
+  "Test capture. The phone and app were not really checked.": "Pang-test lang ang capture na ito. Hindi talaga na-check ang phone at app.",
+  "The phone and app were not checked, so the photo and its location could have been faked.": "Hindi na-check ang phone at app, kaya posibleng hindi totoo ang photo at ang location nito.",
+  "The phone reported a simulated GPS location.": "Simulated na GPS location ang ibinigay ng phone.",
+  "Taken offline. The capture time is the phone's own claim.": "Kinunan habang offline. Galing lang sa phone ang oras ng pagkuha, at hindi ito nakumpirma.",
+  "Taken online, within minutes of a server check.": "Kinunan habang online, ilang minuto lang mula sa server check.",
+  "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy).": "{distance} ang layo sa naka-record na location ng project, ayon sa phone ({area} na project area at {accuracy} na GPS accuracy).",
+  "Reported {distance} from the project's recorded location, outside the {area} project area plus {accuracy} GPS accuracy.": "{distance} ang layo sa naka-record na location ng project, ayon sa phone. Labas ito sa {area} na project area at {accuracy} na GPS accuracy.",
+  "Not linked to a project, so there is no recorded location to compare.": "Hindi naka-link sa project, kaya walang naka-record na location na maikukumpara.",
+  "Closely resembles an earlier capture:": "Kahawig na kahawig ng mas naunang capture:",
+  "Code": "Code",
+  "Taken": "Kinunan",
+  "Received": "Natanggap",
+  "Photo": "Photo",
+  "Record": "Record",
+  "Report": "Report",
+  "{report} (one contributor's view)": "{report} (pananaw ng isang contributor)",
+  "Contract {id}": "Contract {id}",
+  "Status: {status}": "Status: {status}",
+  "No project matches. Try fewer words, or part of the contract ID.": "Walang tumugmang project. Bawasan ang mga salita, o i-type ang bahagi ng contract ID.",
+  "{n} project": "{n} project",
+  "{n} projects": "{n} projects",
+  "nearest first": "pinakamalapit muna",
+  "Showing the first {n}. Add a word to narrow the list.": "Unang {n} lang ang nakikita. Magdagdag ng salita para umikli ang listahan.",
+  "{n} signed photo": "{n} signed photo",
+  "{n} signed photos": "{n} signed photos",
+  "{distance} away": "{distance} ang layo",
+  "Contract": "Contract",
+  "Agency": "Ahensya",
+  "Signed photos": "Signed photos",
+  "Project area": "Project area",
+  "Within {distance} of the recorded location": "Hanggang {distance} mula sa naka-record na location",
+  "Copy link": "Kopyahin ang link",
+  "Link copied.": "Nakopya na ang link.",
+  "The link could not be copied. Copy it from the address bar.": "Hindi nakopya ang link. Kopyahin ito mula sa address bar.",
+  "How a project gets a status": "Paano nagkakaroon ng status ang project",
+  "Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.": "Binibilang lang ang mga photo na kinunan habang online, malapit sa naka-record na location, gamit ang phone na pumasa sa integrity check.",
+  "Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.": "Para maging Corroborated, kailangang may hindi bababa sa 3 device na nag-report na tugma ang project, sa 2 o higit pang magkaibang araw. Kapag 2 device ang nag-report ng pagkakaiba, dadaan ito sa manual review. Alinman dito ay hindi finding tungkol sa sinumang tao o kumpanya.",
+  "The recorded location is copied from the source and may be approximate.": "Kinopya mula sa source ang naka-record na location, at puwedeng tantiya lang ito.",
+  "Open the location in OpenStreetMap": "Buksan ang location sa OpenStreetMap",
+  "The server could not be reached. Check your connection and try again.": "Hindi maabot ang server. I-check ang internet connection mo at subukan ulit.",
+  "The server returned an error. Try again later.": "Nagka-error ang server. Subukan ulit mamaya.",
+  "Code not found": "Hindi nahanap ang code",
+  "Check the code against the printed copy and try again.": "Ikumpara ang code sa naka-print na kopya at subukan ulit.",
+  "Project not found": "Hindi nahanap ang project",
+  "Check the contract ID, or search for the project by name.": "I-check ang contract ID, o hanapin ang project gamit ang pangalan nito.",
+  "The request could not be completed": "Hindi natapos ang request",
+  "Comparing the photo…": "Kinukumpara ang photo…",
+  "This file is larger than 20 MB. Choose a smaller copy.": "Lampas sa 20 MB ang file na ito. Pumili ng mas maliit na kopya.",
+  "This browser cannot share a location. Search by name instead.": "Hindi makapag-share ng location ang browser na ito. Maghanap na lang gamit ang pangalan.",
+  "Finding your location…": "Hinahanap ang location mo…",
+  "Your location is not available. Search by name instead.": "Hindi makuha ang location mo. Maghanap na lang gamit ang pangalan.",
+  "Opening the project…": "Binubuksan ang project…",
+  "Looking up the code…": "Hinahanap ang code…",
+  "Signed capture on record": "May signed capture sa record",
+  "To confirm that a printed or posted photo is the same one, check the photo itself above.": "Para makumpirma na iyon din ang naka-print o naka-post na photo, i-check ang mismong photo sa itaas.",
+  "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
+  "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
+  "No matching signed capture was found. This does not mean that the photo is false.": "Walang nahanap na katugmang signed capture. Hindi ibig sabihin nito na hindi totoo ang photo.",
+  "Image file is too large.": "Masyadong malaki ang image file.",
+  "Image has too many pixels.": "Masyadong malaki ang sukat ng image (sobra sa pixels).",
+  "File is not a readable JPEG, PNG or WebP image.": "Hindi mabasa ang file bilang JPEG, PNG o WebP na image."
+};
+let language = "en";
+function t(text, values = {}) {
+  const line = (language === "fil" && FIL[text]) || text;
+  return line.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+}
 
 const HEADLINES = {
   CRYPTO_VERIFIED: "Exact copy of a signed photo",
@@ -205,7 +312,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const metres = (m) => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
-const time = (iso) => new Date(iso).toLocaleString("en-PH", {
+const time = (iso) => new Date(iso).toLocaleString(`${language}-PH`, {
   timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
 }) + " (Manila)";
 
@@ -213,8 +320,9 @@ const position = (lat, lon) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 const projectPath = (id) => `/projects/${encodeURIComponent(id)}`;
 const consensusText = (project) => CONSENSUS[project.consensus.status]
   ?? "No public status yet: there are not enough eligible captures.";
+const count = (n, one, many) => t(n === 1 ? one : many, { n });
 const sourceLink = (url) => /^https?:\/\//i.test(url)
-  ? [el("p", {}, el("a", { href: url, rel: "noopener noreferrer", target: "_blank", textContent: "Open the source record" }))]
+  ? [el("p", {}, el("a", { href: url, rel: "noopener noreferrer", target: "_blank", textContent: t("Open the source record") }))]
   : [];
 
 /* Map. The page still works as text if Leaflet cannot load. */
@@ -226,6 +334,7 @@ if (window.L) {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
   layers = L.featureGroup().addTo(map);
+  for (const button of document.querySelectorAll(".leaflet-control-zoom a")) button.dataset.t = "title aria-label";
 }
 
 // Returns whether there is a map to draw on.
@@ -259,7 +368,7 @@ function drawProject(p) {
   if (!clearMap(true)) return;
   const at = [p.latitude, p.longitude];
   L.circle(at, { radius: p.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
-  pin(at, "record", "Project record", "top");
+  pin(at, "record", t("Project record"), "top");
   fitMap(17);
 }
 
@@ -272,10 +381,10 @@ function drawMap(capture) {
     const photoIsNorth = photo[0] > record[0];
     L.circle(record, { radius: capture.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
     L.polyline([record, photo], { color: "#12343b", weight: 2, dashArray: "6 6" }).addTo(layers);
-    pin(record, "record", "Project record", photoIsNorth ? "bottom" : "top");
-    pin(photo, "photo", "Photo location", photoIsNorth ? "top" : "bottom");
+    pin(record, "record", t("Project record"), photoIsNorth ? "bottom" : "top");
+    pin(photo, "photo", t("Photo location"), photoIsNorth ? "top" : "bottom");
   } else {
-    pin(photo, "photo", "Photo location", "bottom");
+    pin(photo, "photo", t("Photo location"), "bottom");
   }
   fitMap(18);
 }
@@ -283,20 +392,20 @@ function drawMap(capture) {
 function captureChecks(c) {
   const checks = [];
   const add = (ok, ...content) => checks.push(el("li", { className: ok ? "" : "caution" }, ...content));
-  if (c.attestation_status === "PASS") add(true, "The phone and app passed an integrity check.");
-  else if (c.attestation_status === "MOCK_DEV") add(false, "Test capture. The phone and app were not really checked.");
-  else add(false, "The phone and app were not checked, so the photo and its location could have been faked.");
-  if (c.is_mock_location) add(false, "The phone reported a simulated GPS location.");
-  if (c.capture_mode === "OFFLINE") add(false, "Taken offline. The capture time is the phone's own claim.");
-  else add(true, "Taken online, within minutes of a server check.");
+  if (c.attestation_status === "PASS") add(true, t("The phone and app passed an integrity check."));
+  else if (c.attestation_status === "MOCK_DEV") add(false, t("Test capture. The phone and app were not really checked."));
+  else add(false, t("The phone and app were not checked, so the photo and its location could have been faked."));
+  if (c.is_mock_location) add(false, t("The phone reported a simulated GPS location."));
+  if (c.capture_mode === "OFFLINE") add(false, t("Taken offline. The capture time is the phone's own claim."));
+  else add(true, t("Taken online, within minutes of a server check."));
   if (c.contract_id) {
-    const allowed = `${metres(c.geofence_m)} project area plus ${metres(c.accuracy_m)} GPS accuracy`;
-    add(c.within_geofence, c.within_geofence
-      ? `Reported ${metres(c.distance_m)} from the project's recorded location (${allowed}).`
-      : `Reported ${metres(c.distance_m)} from the project's recorded location, outside the ${allowed}.`);
-  } else add(false, "Not linked to a project, so there is no recorded location to compare.");
+    const values = { distance: metres(c.distance_m), area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) };
+    add(c.within_geofence, t(c.within_geofence
+      ? "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy)."
+      : "Reported {distance} from the project's recorded location, outside the {area} project area plus {accuracy} GPS accuracy.", values));
+  } else add(false, t("Not linked to a project, so there is no recorded location to compare."));
   if (c.duplicate_of) {
-    add(false, "Closely resembles an earlier capture: ",
+    add(false, t("Closely resembles an earlier capture:"), " ",
       el("a", { href: `/v/${encodeURIComponent(c.duplicate_of)}`, textContent: c.duplicate_of }), ".");
   }
   return checks;
@@ -306,28 +415,28 @@ function details(capture, project) {
   const facts = el("dl");
   const fact = (name, value, key) =>
     value && facts.append(el("dt", { className: key ? `key ${key}` : "" , textContent: name }), el("dd", {}, value));
-  fact("Code", el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code }));
-  fact("Taken", time(capture.captured_at));
-  fact("Received", time(capture.received_at));
-  fact("Photo", position(capture.latitude, capture.longitude), "photo");
-  if (capture.contract_id) fact("Record", position(capture.claimed_latitude, capture.claimed_longitude), "record");
-  if (capture.report) fact("Report", `${REPORTS[capture.report]} (one contributor's view)`);
+  fact(t("Code"), el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code }));
+  fact(t("Taken"), time(capture.captured_at));
+  fact(t("Received"), time(capture.received_at));
+  fact(t("Photo"), position(capture.latitude, capture.longitude), "photo");
+  if (capture.contract_id) fact(t("Record"), position(capture.claimed_latitude, capture.claimed_longitude), "record");
+  if (capture.report) fact(t("Report"), t("{report} (one contributor's view)", { report: t(REPORTS[capture.report]) }));
 
   const parts = [el("ul", { className: "checks" }, ...captureChecks(capture)), facts];
   if (capture.contract_id) {
     parts.push(
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
-      el("p", { textContent: `Contract ${capture.contract_id}` }));
-    if (project) parts.push(el("p", { textContent: consensusText(project) }));
+      el("p", { textContent: t("Contract {id}", { id: capture.contract_id }) }));
+    if (project) parts.push(el("p", { textContent: t(consensusText(project)) }));
     parts.push(...sourceLink(capture.source_url));
   }
   return parts;
 }
 
 function show({ headline, status = "", message = "", capture = null, project = null, photo = null }) {
-  $("headline").textContent = headline;
-  $("status").textContent = status && `Status: ${status}`;
-  $("message").textContent = message;
+  $("headline").textContent = t(headline);
+  $("status").textContent = status && t("Status: {status}", { status });
+  $("message").textContent = t(message);
   $("details").replaceChildren(...(capture ? details(capture, project) : []));
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
   $("preview").hidden = !photo;
@@ -339,13 +448,15 @@ function show({ headline, status = "", message = "", capture = null, project = n
 }
 
 function showList({ total = 0, projects = [], error }) {
-  $("count").textContent = error
-    ?? (!total ? "No project matches. Try fewer words, or part of the contract ID."
-      : `${total} ${total === 1 ? "project" : "projects"}${here ? ", nearest first" : ""}${
-        total > projects.length ? `. Showing the first ${projects.length}; add a word to narrow the list.` : ""}`);
+  const summary = error ? [t(error)]
+    : !total ? [t("No project matches. Try fewer words, or part of the contract ID.")]
+    : [count(total, "{n} project", "{n} projects")];
+  if (total && here) summary.push(t("nearest first"));
+  if (total > projects.length) summary.push(t("Showing the first {n}. Add a word to narrow the list.", { n: projects.length }));
+  $("count").textContent = summary.join(" · ");
   $("list").replaceChildren(...projects.map((p) => {
-    const facts = [p.agency, `Contract ${p.contract_id}`, `${p.capture_count} signed ${p.capture_count === 1 ? "photo" : "photos"}`];
-    if (here) facts.unshift(`${metres(distance(here, p))} away`);
+    const facts = [p.agency, t("Contract {id}", { id: p.contract_id }), count(p.capture_count, "{n} signed photo", "{n} signed photos")];
+    if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
     return el("li", {}, el("a", { href: projectPath(p.contract_id) },
       el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
   }));
@@ -357,38 +468,38 @@ function showProject(p) {
   const facts = el("dl");
   const fact = (name, value, className = "") =>
     facts.append(el("dt", { className, textContent: name }), el("dd", { textContent: value }));
-  fact("Contract", p.contract_id);
-  fact("Agency", p.agency);
-  fact("Signed photos", String(p.capture_count));
-  fact("Record", position(p.latitude, p.longitude), "key record");
-  fact("Project area", `Within ${metres(p.geofence_m)} of the recorded location`);
+  fact(t("Contract"), p.contract_id);
+  fact(t("Agency"), p.agency);
+  fact(t("Signed photos"), String(p.capture_count));
+  fact(t("Record"), position(p.latitude, p.longitude), "key record");
+  fact(t("Project area"), t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) }));
 
-  const copy = el("button", { type: "button", className: "quiet", textContent: "Copy link" });
+  const copy = el("button", { type: "button", className: "quiet", textContent: t("Copy link") });
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(location.origin + projectPath(p.contract_id));
-      $("busy").textContent = "Link copied.";
+      say("Link copied.");
     } catch {
-      $("busy").textContent = "The link could not be copied. Copy it from the address bar.";
+      say("The link could not be copied. Copy it from the address bar.");
     }
   });
-  const check = el("button", { type: "button", textContent: "Check a photo" });
+  const check = el("button", { type: "button", textContent: t("Check a photo") });
   check.addEventListener("click", () => go("/"));
 
   show({ headline: p.name, message: consensusText(p) });
-  document.title = `${p.name} – GeoTag Authenticator`;
+  setTitle(p.name);
   $("details").replaceChildren(
     facts,
     el("div", { className: "actions" }, check, copy),
     el("details", {},
-      el("summary", { textContent: "How a project gets a status" }),
-      el("p", { textContent: "Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted." }),
-      el("p", { textContent: "Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company." })),
-    el("p", { className: "note", textContent: "The recorded location is copied from the source and may be approximate." }),
+      el("summary", { textContent: t("How a project gets a status") }),
+      el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
+      el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") })),
+    el("p", { className: "note", textContent: t("The recorded location is copied from the source and may be approximate.") }),
     ...sourceLink(p.source_url),
     el("p", {}, el("a", {
       href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
-      rel: "noopener noreferrer", target: "_blank", textContent: "Open the location in OpenStreetMap",
+      rel: "noopener noreferrer", target: "_blank", textContent: t("Open the location in OpenStreetMap"),
     })));
   drawProject(p);
 }
@@ -402,17 +513,30 @@ async function api(path, options) {
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw Object.assign(new Error(body?.detail?.message ?? `The server returned an error (${response.status}). Try again later.`),
+    throw Object.assign(new Error(body?.detail?.message ?? "The server returned an error. Try again later."),
       { code: body?.detail?.code });
   }
   return body;
 }
 
+let said = "";
+function say(text) {
+  said = text;
+  $("busy").textContent = t(text);
+}
+
+let title = "";
+function setTitle(text) {
+  title = text;
+  document.title = text ? `${t(text)} – GeoTag Authenticator` : "GeoTag Authenticator";
+}
+
 // Only the latest request may update the page.
 let latest = 0;
+let redraw = () => {}; // shows the current result again, for a change of language
 async function run(busy, task, render = show) {
   const id = ++latest;
-  $("busy").textContent = busy;
+  say(busy);
   let view;
   try {
     view = await task();
@@ -427,8 +551,9 @@ async function run(busy, task, render = show) {
       : { headline: "The request could not be completed", message: error.message };
   }
   if (id !== latest) return;
-  $("busy").textContent = "";
-  render(view);
+  say("");
+  redraw = () => render(view);
+  redraw();
 }
 
 function checkPhoto(file) {
@@ -485,15 +610,15 @@ function findNear() {
     setHere(null);
     return search();
   }
-  if (!navigator.geolocation) return void ($("busy").textContent = "This browser cannot share a location. Search by name instead.");
-  $("busy").textContent = "Finding your location…";
+  if (!navigator.geolocation) return void (say("This browser cannot share a location. Search by name instead."));
+  say("Finding your location…");
   const asked = latest;
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     if ($("projects").hidden) return; // left the list while waiting
     setHere({ latitude: coords.latitude, longitude: coords.longitude });
     search();
   }, () => {
-    if (asked === latest) $("busy").textContent = "Your location is not available. Search by name instead.";
+    if (asked === latest) say("Your location is not available. Search by name instead.");
   }, { timeout: 15000, maximumAge: 60000 });
 }
 
@@ -523,15 +648,16 @@ function tidyCode(text) {
 // Shows one of "check", "projects" or "project", and drops whatever the last one was loading.
 function setView(view) {
   latest++;
+  redraw = () => {};
   clearTimeout(typing);
   $("check").hidden = view !== "check";
   $("projects").hidden = view !== "projects";
   $("found").hidden = true;
   $("result").hidden = true;
-  $("busy").textContent = "";
+  say("");
   $("code").value = "";
   document.body.classList.toggle("browsing", view !== "check");
-  document.title = view === "check" ? "GeoTag Authenticator" : "Find a project – GeoTag Authenticator";
+  setTitle(view === "check" ? "" : "Find a project");
   for (const link of document.querySelectorAll("nav a")) {
     if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -607,6 +733,36 @@ addEventListener("drop", (event) => {
   if (event.dataTransfer.files[0]) checkPhoto(event.dataTransfer.files[0]);
 });
 addEventListener("popstate", openFromUrl);
+
+// Text and attributes written in the HTML, with their English originals.
+const FIXED = [...document.querySelectorAll("[data-t]")].flatMap((node) => node.dataset.t
+  ? node.dataset.t.split(" ").map((name) => ({ node, name, text: node.getAttribute(name) }))
+  : [{ node, text: node.textContent.replace(/\s+/g, " ").trim() }]);
+
+function setLanguage(next) {
+  language = next;
+  document.documentElement.lang = next;
+  for (const { node, name, text } of FIXED) {
+    if (name) node.setAttribute(name, t(text));
+    else node.textContent = t(text);
+  }
+  $("lang").lang = next === "fil" ? "en" : "fil";
+  $("lang").textContent = next === "fil" ? "English" : "Filipino";
+  setTitle(title);
+  say(said);
+}
+$("lang").addEventListener("click", () => {
+  const next = language === "fil" ? "en" : "fil";
+  try { localStorage.setItem("language", next); } catch { /* storage is blocked: lasts for this visit */ }
+  const { scrollX, scrollY } = window;
+  setLanguage(next);
+  redraw();
+  $("lang").focus({ preventScroll: true }); // a redrawn result takes the focus
+  scrollTo(scrollX, scrollY);
+});
+let saved;
+try { saved = localStorage.getItem("language"); } catch { /* storage is blocked */ }
+setLanguage(saved === "en" || saved === "fil" ? saved : /^(fil|tl)\b/i.test(navigator.language) ? "fil" : "en");
 openFromUrl();
 </script>
 </body>

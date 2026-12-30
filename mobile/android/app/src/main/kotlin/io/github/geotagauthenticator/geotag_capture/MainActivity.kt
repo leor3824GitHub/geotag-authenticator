@@ -1,5 +1,10 @@
 package io.github.geotagauthenticator.geotag_capture
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -27,6 +32,29 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "geotag/language")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openSettings") return@setMethodCallHandler result.notImplemented()
+                try {
+                    openLanguageSettings()
+                    result.success(null)
+                } catch (e: ActivityNotFoundException) {
+                    result.error("language", e.message, null)
+                }
+            }
+    }
+
+    /** This app's language on Android 13 and later; older versions only have the whole phone's. */
+    private fun openLanguageSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val app = Uri.fromParts("package", packageName, null)
+                return startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, app))
+            } catch (_: ActivityNotFoundException) {
+                // Some phones leave this screen out.
+            }
+        }
+        startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS))
     }
 
     override fun onDestroy() {

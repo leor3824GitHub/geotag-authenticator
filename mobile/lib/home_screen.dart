@@ -7,6 +7,7 @@ import 'api.dart';
 import 'capture_queue.dart';
 import 'capture_screen.dart';
 import 'device_trust.dart';
+import 'language.dart';
 import 'manifest.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -88,11 +89,37 @@ class _HomeScreenState extends State<HomeScreen> {
     _send();
   }
 
+  Future<void> _changeLanguage() async {
+    try {
+      await openLanguageSettings();
+    } on Exception {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.t('The language settings could not be opened. Open them from your phone settings.')),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('GeoTag Capture')),
+      appBar: AppBar(
+        title: const Text('GeoTag Capture'),
+        actions: [
+          Tooltip(
+            message: context.t('Change language'),
+            child: TextButton.icon(
+              onPressed: _changeLanguage,
+              icon: const Icon(Icons.language),
+
+               label: Text(context.isFilipino ? 'Filipino' : 'English'),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: widget.queue,
@@ -101,20 +128,22 @@ class _HomeScreenState extends State<HomeScreen> {
             return ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text('Photograph a public works project', style: text.headlineSmall),
+                Text(context.t('Photograph a public works project'), style: text.headlineSmall),
                 const SizedBox(height: 8),
-                const Text(
-                  'Your phone signs the photo with its time and location, so that others can check it later. '
-                  'Anyone with the code can see where and when it was taken.',
+                Text(
+                  context.t(
+                    'Your phone signs the photo with its time and location, so that others can check it later. '
+                    'Anyone with the code can see where and when it was taken.',
+                  ),
                 ),
                 const SizedBox(height: 20),
                 TextField(
                   controller: _contract,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: 'Contract ID (optional)',
-                    helperText: 'Printed on the project billboard',
-                    errorText: _contractError,
+                    labelText: context.t('Contract ID (optional)'),
+                    helperText: context.t('Printed on the project billboard'),
+                    errorText: _contractError == null ? null : context.t(_contractError!),
                     errorMaxLines: 2,
                   ),
                 ),
@@ -122,25 +151,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 FilledButton.icon(
                   onPressed: _opening ? null : _takePhoto,
                   icon: const Icon(Icons.photo_camera),
-                  label: const Text('Open camera'),
+                  label: Text(context.t('Open camera')),
                 ),
                 const SizedBox(height: 32),
                 Row(
                   children: [
-                    Expanded(child: Text('Your captures', style: text.titleLarge)),
+                    Expanded(child: Text(context.t('Your captures'), style: text.titleLarge)),
                     if (widget.queue.hasWaiting)
                       TextButton(
                         onPressed: widget.queue.isSending ? null : _send,
-                        child: Text(widget.queue.isSending ? 'Sending…' : 'Send now'),
+                        child: Text(context.t(widget.queue.isSending ? 'Sending…' : 'Send now')),
                       ),
                   ],
                 ),
-                if (captures.isEmpty) const Text('Photos you take appear here with their verification codes.'),
+                if (captures.isEmpty) 
+                  Text(context.t('Photos you take appear here with their verification codes.')),
                 for (final capture in captures) _CaptureTile(capture: capture, queue: widget.queue),
                 const SizedBox(height: 32),
                 Text(
-                  'An independent civic-tech tool. Not an official portal or audit determination of COA, DBM, DPWH, '
-                  'or any Philippine government agency.',
+                  context.t(
+                    'An independent civic-tech tool. Not an official portal or audit determination of COA, DBM, DPWH, '
+                    'or any Philippine government agency.',
+                  ),
                   style: text.bodySmall,
                 ),
               ],
@@ -161,9 +193,9 @@ class _CaptureTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, title, detail) = switch (capture.state) {
-      CaptureState.waiting => (Icons.schedule, 'Waiting to send', null),
+      CaptureState.waiting => (Icons.schedule, context.t('Waiting to send'), null),
       CaptureState.sent => (Icons.check_circle_outline, capture.receipt!.code, null),
-      CaptureState.rejected => (Icons.error_outline, 'Not accepted', capture.error),
+      CaptureState.rejected => (Icons.error_outline, context.t('Not accepted'), capture.error),
     };
     final local = capture.capturedAt.toLocal();
     final when = '${MaterialLocalizations.of(context).formatMediumDate(local)}, '
@@ -173,16 +205,16 @@ class _CaptureTile extends StatelessWidget {
       leading: Icon(icon),
       title: Text(title),
       subtitle: Text([
-        capture.contractId ?? 'No contract ID',
+        capture.contractId ?? context.t('No contract ID'),
         when,
-        if (capture.isOffline) 'Offline capture: lower trust, does not count toward public status',
-        if (capture.receipt?.duplicate ?? false) 'Resembles an earlier photo',
-        ?detail,
+        if (capture.isOffline) context.t('Offline capture: lower trust, does not count toward public status'),
+        if (capture.receipt?.duplicate ?? false) context.t('Resembles an earlier photo'),
+        if (detail != null) context.t(detail),
       ].join('\n')),
       trailing: capture.state == CaptureState.waiting
           ? null
           : IconButton(
-              tooltip: 'Remove from this phone',
+              tooltip: context.t('Remove from this phone'),
               icon: const Icon(Icons.close),
               onPressed: () => queue.remove(capture),
             ),
@@ -199,13 +231,17 @@ class _CaptureTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            QrImageView(data: receipt.url, size: 220, semanticsLabel: 'QR code for ${receipt.code}'),
+            QrImageView(
+              data: receipt.url,
+              size: 220,
+              semanticsLabel: context.t('QR code for {code}', {'code': receipt.code}),
+            ),
             const SizedBox(height: 8),
             SelectableText(receipt.url, textAlign: TextAlign.center),
           ],
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t('Close')))],
     ),
   );
 }

@@ -9,6 +9,7 @@ import 'capture_queue.dart';
 import 'config.dart';
 import 'device_trust.dart';
 import 'home_screen.dart';
+import 'language.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +32,9 @@ class CaptureApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'GeoTag Capture',
+    supportedLocales: supportedLanguages,
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    localeListResolutionCallback: resolveLanguage,
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(
         seedColor: const Color(0xFF12343B),

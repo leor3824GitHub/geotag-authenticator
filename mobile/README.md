@@ -22,7 +22,7 @@ flutter test
 flutter test integration_test    # needs a device or emulator, and the running backend
 ```
 
-The integration test takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8 14.5` (longitude first).
+The integration test needs the app in English, and takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8 14.5` (longitude first).
 
 ## Layout
 
@@ -32,5 +32,10 @@ The integration test takes a real photo. Allow camera and precise location when 
 | `lib/capture_queue.dart` | Signing, private storage, sending and retries |
 | `lib/device_trust.dart` | Interface to each platform's signing key and attestation |
 | `lib/api.dart` | Server calls |
+| `lib/language.dart` | Filipino text, and the languages the app supports |
 | `lib/home_screen.dart`, `lib/capture_screen.dart` | Screens |
 | `android/.../DeviceKey.kt` | Android Keystore signing key |
+
+## Language
+
+The app shows English or Filipino, following the phone's settings. On Android 13 and later, the language button opens the phone's selector for this app alone. Older versions only have one language for the whole phone.

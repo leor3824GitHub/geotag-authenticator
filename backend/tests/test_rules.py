@@ -8,7 +8,10 @@ from conftest import Device, make_photo
 from main import WEB_PAGE
 
 ROOT = WEB_PAGE.parent.parent
-VERDICTS = re.compile(r"fraud|fake project|guilty|ghost project", re.IGNORECASE)
+VERDICTS = re.compile(
+    r"fraud|fake project|guilty|ghost project|\b(?:peke|pineke|pandaraya|dinaya|korap|kurakot|katiwalian|magnanakaw)",
+    re.IGNORECASE,
+)
 PRIVATE_KEYS = {"device_id_hash", "public_key", "signature", "manifest"}
 
 

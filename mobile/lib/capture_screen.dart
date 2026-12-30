@@ -9,6 +9,7 @@ import 'api.dart';
 import 'capture_queue.dart';
 import 'config.dart';
 import 'device_trust.dart';
+import 'language.dart';
 import 'manifest.dart';
 
 /// A photo that has been taken but not signed yet.
@@ -45,7 +46,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
   DateTime? _positionAt;
   ({String value, DateTime at})? _nonce;
   bool _requestingNonce = false;
-  String? _problem;
+  String? _problem; // in English; translated when shown
   _Shot? _shot;
   Report? _report;
   bool _starting = false;
@@ -171,14 +172,16 @@ class _CaptureScreenState extends State<CaptureScreen> {
     return nonce != null && DateTime.now().difference(nonce.at) < nonceLifetime ? nonce.value : null;
   }
 
-  /// Why a photo cannot be taken now, or null when it can.
-  String? get _locationProblem {
+  /// Why a photo cannot be taken now, as English text and its values, or null when it can.
+  (String, Map<String, Object>)? get _locationProblem {
     final position = _position;
     final isOld = _positionAt == null || DateTime.now().difference(_positionAt!) > _maxPositionAge;
-    if (position == null || isOld || position.accuracy <= 0) return 'Finding your location…';
+    if (position == null || isOld || position.accuracy <= 0) return ('Finding your location…', const {});
     if (position.accuracy > maxAccuracyM) {
-      return 'Location is accurate to ${position.accuracy.round()} m. It needs ${maxAccuracyM.round()} m or better. '
-          'Move into the open and wait.';
+      return (
+        'Location is accurate to {accuracy} m. It needs {limit} m or better. Move into the open and wait.',
+        {'accuracy': position.accuracy.round(), 'limit': maxAccuracyM.round()},
+      );
     }
     return null;
   }
@@ -230,24 +233,28 @@ class _CaptureScreenState extends State<CaptureScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The photo could not be signed and saved. Check free storage and try again.')),
+        SnackBar(
+          content: Text(context.t('The photo could not be signed and saved. Check free storage and try again.')),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.projectName ?? widget.contractId ?? 'No contract ID')),
+    appBar: AppBar(title: Text(widget.projectName ?? widget.contractId ?? context.t('No contract ID'))),
     body: SafeArea(child: _shot == null ? _buildCamera() : _buildReview(_shot!)),
   );
 
   Widget _buildCamera() {
     final camera = _camera;
     if (_problem != null) {
-      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_problem!)));
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(context.t(_problem!))));
     }
     if (camera == null) return const Center(child: CircularProgressIndicator());
     final problem = _locationProblem;
+    final (locationText, values) =
+        problem ?? ('Location is accurate to {accuracy} m.', {'accuracy': _position!.accuracy.round()});
     return Column(
       children: [
         Expanded(child: Center(child: CameraPreview(camera))),
@@ -256,16 +263,16 @@ class _CaptureScreenState extends State<CaptureScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(problem ?? 'Location is accurate to ${_position!.accuracy.round()} m.'),
+              Text(context.t(locationText, values)),
               if (_position?.isMocked ?? false)
-                const Text('This phone is reporting a simulated location. The capture will be labeled.'),
+                Text(context.t('This phone is reporting a simulated location. The capture will be labeled.')),
               if (_usableNonce == null)
-                const Text('No connection to the server. This will be an offline capture, which is lower trust.'),
+                Text(context.t('No connection to the server. This will be an offline capture, which is lower trust.')),
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: problem != null || _busy ? null : _takePhoto,
                 icon: const Icon(Icons.camera),
-                label: const Text('Take photo'),
+                label: Text(context.t('Take photo')),
               ),
             ],
           ),
@@ -279,10 +286,10 @@ class _CaptureScreenState extends State<CaptureScreen> {
     children: [
       ConstrainedBox(constraints: const BoxConstraints(maxHeight: 360), child: Image.file(shot.photo)),
       const SizedBox(height: 16),
-      const Text('Retake the photo if it shows faces or license plates.'),
+      Text(context.t('Retake the photo if it shows faces or license plates.')),
       if (widget.contractId != null) ...[
         const SizedBox(height: 16),
-        Text('What did you see? (optional)', style: Theme.of(context).textTheme.titleMedium),
+        Text(context.t('What did you see? (optional)'), style: Theme.of(context).textTheme.titleMedium),
         RadioGroup<Report>(
           groupValue: _report,
           onChanged: (value) => setState(() => _report = value),
@@ -291,7 +298,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
               for (final report in Report.values)
                 RadioListTile(
                   value: report,
-                  title: Text(report.label),
+                  title: Text(context.t(report.label)),
                   toggleable: true,
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -300,10 +307,10 @@ class _CaptureScreenState extends State<CaptureScreen> {
         ),
       ],
       const SizedBox(height: 16),
-      FilledButton(onPressed: _busy ? null : _save, child: const Text('Sign and send')),
+      FilledButton(onPressed: _busy ? null : _save, child: Text(context.t('Sign and send'))),
       TextButton(
         onPressed: _busy ? null : () => setState(_discardShot),
-        child: const Text('Retake'),
+        child: Text(context.t('Retake')),
       ),
     ],
   );
