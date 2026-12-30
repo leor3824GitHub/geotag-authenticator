@@ -3,8 +3,8 @@
     "contract_id": "SAMPLE-0001",
     "name": "Synthetic sample: flood control structure",
     "agency": "SAMPLE",
-    "latitude": 14.5,
-    "longitude": 120.8,
+    "latitude": 14.4319,
+    "longitude": 120.8878,
     "geofence_m": 100,
     "source_url": "https://example.org/projects/SAMPLE-0001"
   },
@@ -12,14 +12,14 @@
     "contract_id": "SAMPLE-0002",
     "name": "Synthetic sample: farm-to-market road",
     "agency": "SAMPLE",
-    "latitude": 14.52,
-    "longitude": 120.82,
+    "latitude": 14.1755,
+    "longitude": 120.9164,
     "geofence_m": 250,
     "source_url": "https://example.org/projects/SAMPLE-0002"
   },
   {
     "contract_id": "SAMPLE-0003",
-    "name": "Synthetic sample: bridge rehabilitation, Ilocos area",
+    "name": "Synthetic sample: road rehabilitation, Ilocos area",
     "agency": "Sample District Engineering Office",
     "latitude": 18.23,
     "longitude": 120.62,
@@ -93,8 +93,8 @@
     "contract_id": "SAMPLE-0011",
     "name": "Synthetic sample: road widening, Iloilo area",
     "agency": "Sample District Engineering Office",
-    "latitude": 10.75,
-    "longitude": 122.59,
+    "latitude": 10.749,
+    "longitude": 122.5885,
     "geofence_m": 500,
     "source_url": "https://example.org/projects/SAMPLE-0011"
   },
@@ -120,18 +120,18 @@
     "contract_id": "SAMPLE-0014",
     "name": "Synthetic sample: evacuation center, Leyte area",
     "agency": "Sample Provincial Government",
-    "latitude": 11.27,
-    "longitude": 124.97,
+    "latitude": 11.265,
+    "longitude": 124.965,
     "geofence_m": 100,
     "source_url": "https://example.org/projects/SAMPLE-0014"
   },
   {
     "contract_id": "SAMPLE-0015",
-    "name": "Synthetic sample: bridge construction, Bohol area",
+    "name": "Synthetic sample: covered court, Bohol area",
     "agency": "Sample District Engineering Office",
     "latitude": 9.68,
     "longitude": 123.88,
-    "geofence_m": 150,
+    "geofence_m": 80,
     "source_url": "https://example.org/projects/SAMPLE-0015"
   },
   {
@@ -174,8 +174,8 @@
     "contract_id": "SAMPLE-0020",
     "name": "Synthetic sample: fish port, SOCCSKSARGEN area",
     "agency": "Sample City Government",
-    "latitude": 6.08,
-    "longitude": 125.14,
+    "latitude": 6.105,
+    "longitude": 125.165,
     "geofence_m": 150,
     "source_url": "https://example.org/projects/SAMPLE-0020"
   },
