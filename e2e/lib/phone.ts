@@ -39,6 +39,7 @@ const decode = (value: string) =>
 /** One Android phone over USB, driven with adb and read through its accessibility tree. */
 export class Phone {
   private moving: NodeJS.Timeout | undefined;
+  private saved = ''; // the name of a photo that may still be in the phone's shared storage
   private readonly serial: string;
 
   private constructor(serial: string) {
@@ -141,27 +142,48 @@ export class Phone {
     }
   }
 
-  /** Presses Save on Android's own screen, and takes the saved file away again. Reads nothing else there. */
+  /** Presses Save on Android's own screen, and takes the saved file away again. Uses only the button found there. */
   async saveInSystemScreen(name: string): Promise<Buffer> {
-    const find = async () => (await this.shell(`find /sdcard/ -name '${name}' 2>/dev/null; true`)).trim();
     const end = Date.now() + 30_000;
+    try {
+      return await this.pressSave(name, end);
+    } finally {
+      await this.removeSaved().catch(() => {}); // restore() tries again
+    }
+  }
+
+  private async findSaved(name: string): Promise<string> {
+    const found = (await this.shell(`find /sdcard/ -name '${name}' 2>/dev/null; true`)).trim();
+    return found.includes('\n') ? '' : found; // several files: not surely ours
+  }
+
+  private async removeSaved(): Promise<void> {
+    if (!this.saved) return;
+    const file = await this.findSaved(this.saved);
+    if (!file) return; // it may still appear, so restore() looks again
+    await this.shell(`rm '${file}'`);
+    this.saved = '';
+  }
+
+  private async pressSave(name: string, end: number): Promise<Buffer> {
+    let size = '';
     for (let pressed = false; ; ) {
       const xml = pressed ? '' : await this.adb('exec-out', 'uiautomator', 'dump', '/dev/tty').catch(String);
       const button = /<node\s[^>]*text="save"[^>]*documentsui[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(xml);
       if (button) {
         const [x1, y1, x2, y2] = button.slice(1).map(Number);
+        this.saved = name;
         await this.shell(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
         pressed = true;
       }
-      const file = pressed ? await find() : '';
-      if (file && !file.includes('\n')) {
-        await sleep(500); // until it is written
-        const bytes = Buffer.from(await this.shell(`base64 '${file}'`), 'base64');
-        await this.shell(`rm '${file}'`);
-        return bytes;
+      const file = pressed ? await this.findSaved(name) : '';
+      if (file) {
+        const now = (await this.shell(`stat -c %s '${file}'`)).trim();
+        if (now !== '0' && now === size) return Buffer.from(await this.shell(`base64 '${file}'`), 'base64');
+        size = now; // read it once it stops growing
       }
       if (Date.now() > end) throw new Error(pressed ? 'The photo was not saved.' : 'The save screen did not open.');
-      await sleep(250);
+      await sleep(500);
     }
   }
 
@@ -211,6 +233,7 @@ export class Phone {
     clearInterval(this.moving);
     await sleep(500);
     const steps = [
+      () => this.removeSaved(),
       ...['gps', 'network', 'fused'].map((p) => () => this.shell(`cmd location providers remove-test-provider ${p}`)),
       () => this.shell('appops set com.android.shell android:mock_location default'),
       () => this.adb('reverse', '--remove', `tcp:${PORT}`),

@@ -425,7 +425,7 @@
       <dt data-t>Exact copy of a signed photo</dt>
       <dd data-t>The file is identical to a photo that was signed on a phone.</dd>
       <dt data-t>Looks like a signed photo</dt>
-      <dd data-t>It may be a resized or compressed copy, so compare the details yourself.</dd>
+      <dd data-t>It may be a resized copy, an edited one, or another photo of a similar view. Compare the details yourself.</dd>
       <dt data-t>No matching signed photo</dt>
       <dd data-t>There is nothing to compare it with. This does not mean that the photo is false.</dd>
     </dl>
@@ -549,7 +549,7 @@ const FIL = {
   "Back to the projects": "Bumalik sa mga project",
   "What a check can tell you": "Ano ang masasabi ng photo check",
   "The file is identical to a photo that was signed on a phone.": "Kaparehong-kapareho ng file ang isang photo na na-sign sa phone.",
-  "It may be a resized or compressed copy, so compare the details yourself.": "Puwedeng kopya ito na ni-resize o ni-compress, kaya ikumpara mo ang mga detalye.",
+  "It may be a resized copy, an edited one, or another photo of a similar view. Compare the details yourself.": "Puwedeng kopya ito na ni-resize, kopyang na-edit, o ibang photo ng katulad na tanawin. Ikumpara mo mismo ang mga detalye.",
   "There is nothing to compare it with. This does not mean that the photo is false.": "Walang mapagkukumparahan. Hindi ibig sabihin nito na hindi totoo ang photo.",
   "How location is used": "Paano ginagamit ang location",
   "Remove filter: {name}": "Alisin ang filter: {name}",
@@ -656,12 +656,18 @@ const FIL = {
   "This record belongs to one photo, which is not stored here. Anyone can copy a code next to another picture, so compare yours.": "Para sa iisang photo lang ang record na ito, at hindi nakatago rito ang photo. Puwedeng kopyahin ng kahit sino ang code at ilagay sa tabi ng ibang larawan, kaya ikumpara ang hawak mo.",
   "This file is the photo signed with this code, but it closely resembles an earlier capture:": "Ang file na ito ang photo na na-sign gamit ang code na ito, pero kahawig na kahawig nito ang mas naunang capture:",
   "The photo does not match this code. It may have been cropped, edited or scanned, so this does not mean that it is false.": "Hindi tugma ang photo sa code na ito. Baka na-crop, na-edit o na-scan ito, kaya hindi ibig sabihin nito na hindi totoo ang photo.",
+  "This file is the photo signed with this code, but an earlier capture holds the same file:": "Ang file na ito ang photo na na-sign gamit ang code na ito, pero may mas naunang capture na may ganito ring file:",
   "The photo matches a different capture:": "Tugma ang photo sa ibang capture:",
+  "The photo looks like the one in a different capture:": "Kamukha ng photo ang nasa ibang capture:",
+  "The photo signed with this code resembles that one too, so this may be a copy of either.": "Kahawig din niyon ang photo na na-sign gamit ang code na ito, kaya puwedeng kopya ito ng alinman sa dalawa.",
+  "The photo will be compared once the code has loaded…": "Ikukumpara ang photo kapag na-load na ang code…",
+  "The photo was not compared with this code. Choose it again to check it by itself.": "Hindi naikumpara ang photo sa code na ito. Piliin ulit ang photo para suriin ito nang hiwalay.",
   "Two captures can show the same view or hold the same photo, so compare the details of both.": "Puwedeng iisa ang tanawin o ang mismong photo ng dalawang capture, kaya ikumpara ang mga detalye ng dalawa.",
-  "This file is the signed photo. Read the cautions and details below before relying on it.": "Ang file na ito ang signed photo. Basahin muna ang mga paalala at detalye sa ibaba bago ito pagkatiwalaan.",
-  "It looks like the signed photo, as a resized or compressed copy would. Compare the details yourself.": "Kamukha ito ng signed photo, gaya ng kopyang ni-resize o ni-compress. Ikumpara mo mismo ang mga detalye.",
+  "This file is the signed photo.": "Ang file na ito ang signed photo.",
+  "Read everything below before relying on it.": "Basahin muna ang lahat ng nasa ibaba bago ito pagkatiwalaan.",
+  "It looks like the signed photo, but is not the same file. It may be a resized copy, an edited one, or another photo of a similar view. This check cannot tell which, so ask for the original file.": "Kamukha ito ng signed photo, pero hindi ito ang mismong file. Puwedeng kopya ito na ni-resize, kopyang na-edit, o ibang photo ng katulad na tanawin. Hindi matutukoy ng pagsusuring ito kung alin, kaya hingin ang orihinal na file.",
   "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
-  "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
+  "This image closely resembles the photo in a signed capture, but is not the same file. It may be a resized copy, an edited one, or another photo of a similar view. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, pero hindi ito ang mismong file. Puwedeng kopya ito na ni-resize, kopyang na-edit, o ibang photo ng katulad na tanawin. Ikumpara muna ang mga detalye bago umasa rito.",
   "A later signed capture holds this exact file, but the photo closely resembles the earlier capture shown here. Compare both before relying on either.": "May mas huling signed capture na may mismong file na ito, pero kahawig na kahawig ng photo ang mas naunang capture na nakikita rito. Ikumpara ang dalawa bago umasa sa alinman.",
   "The later capture of this exact file:": "Ang mas huling capture ng mismong file na ito:",
   "Many photos are being checked. Try again in a minute.": "Maraming photo ang sinusuri ngayon. Subukan ulit pagkalipas ng isang minuto.",
@@ -1155,8 +1161,7 @@ function show(view) {
   const cautions = capture ? captureChecks(capture).filter((check) => check.className === "caution").length + (laterCopy ? 1 : 0) : 0;
   $("tally").textContent = cautions ? count(cautions, "{n} caution", "{n} cautions") : "";
   $("details").replaceChildren(
-    ...(laterCopy ? [el("ul", { className: "checks cautions" }, el("li", { className: "caution" }, t("The later capture of this exact file:"), " ",
-      el("a", { href: `/v/${encodeURIComponent(laterCopy)}`, textContent: laterCopy }), "."))] : []),
+    ...(laterCopy ? [laterLine(laterCopy)] : []),
     ...(comparing ? [compareBlock(view)] : []),
     ...(capture ? details(capture, project) : []),
     ...(canHide ? hideControls(capture) : []));
@@ -1168,6 +1173,9 @@ function show(view) {
   drawMap(capture);
   $("headline").focus();
 }
+
+const laterLine = (code) => el("ul", { className: "checks cautions" }, el("li", { className: "caution" },
+  t("The later capture of this exact file:"), " ", el("a", { href: `/v/${encodeURIComponent(code)}`, textContent: code }), "."));
 
 // A code can be copied next to any picture, so its page asks for the photo itself.
 let comparing = null; // the code's page that a chosen photo is compared with
@@ -1186,7 +1194,7 @@ function compareBlock({ capture, compared }) {
       comparedUrl = URL.createObjectURL(compared.photo);
       parts.push(el("img", { src: comparedUrl, alt: t("The photo you checked") }));
     }
-    parts.push(el("div", { id: "compared", tabIndex: -1 }, ...comparison(compared, capture.verification_code)));
+    parts.push(el("div", { id: "compared", tabIndex: -1 }, ...comparison(compared, capture)));
   }
   parts.push(
     el("label", { className: "drop" }, file, el("strong", {},
@@ -1197,7 +1205,8 @@ function compareBlock({ capture, compared }) {
 }
 
 // What the photo check says about this code.
-function comparison({ error, status, capture, later_copy: laterCopy }, code) {
+function comparison({ error, status, capture, later_copy: laterCopy }, own) {
+  const code = own.verification_code;
   if (error) return [el("p", { role: "alert", textContent: t(error) })];
   const line = (ok, ...content) => el("ul", { className: ok ? "checks" : "checks cautions" }, el("li", { className: ok ? "" : "caution" }, ...content));
   const other = capture && el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code });
@@ -1207,13 +1216,24 @@ function comparison({ error, status, capture, later_copy: laterCopy }, code) {
   if (!capture) {
     return [line(false, t("The photo does not match this code. It may have been cropped, edited or scanned, so this does not mean that it is false."))];
   }
+  const exact = status === "CRYPTO_VERIFIED";
+  const later = laterCopy ? [laterLine(laterCopy)] : [];
   if (capture.verification_code !== code) {
-    return [line(false, t("The photo matches a different capture:"), " ", other, ". ",
-      t("Two captures can show the same view or hold the same photo, so compare the details of both."))];
+    if (exact && capture.image_sha256 === own.image_sha256) {
+      return [line(false, t("This file is the photo signed with this code, but an earlier capture holds the same file:"), " ", other, ".")];
+    }
+    return [line(false, t(exact ? "The photo matches a different capture:" : "The photo looks like the one in a different capture:"), " ", other, ". ",
+      t(own.duplicate_of === capture.verification_code && !exact
+        ? "The photo signed with this code resembles that one too, so this may be a copy of either."
+        : "Two captures can show the same view or hold the same photo, so compare the details of both.")), ...later];
   }
-  return [status === "CRYPTO_VERIFIED"
-    ? line(true, t("This file is the signed photo. Read the cautions and details below before relying on it."))
-    : line(false, t("It looks like the signed photo, as a resized or compressed copy would. Compare the details yourself."))];
+  if (!exact) {
+    return [line(false, t("It looks like the signed photo, but is not the same file. It may be a resized copy, an edited one, or another photo of a similar view. This check cannot tell which, so ask for the original file.")), ...later];
+  }
+  // The first caution is the most serious, and belongs in the answer, because the rest may be off the screen.
+  const caution = captureChecks(own).find((check) => check.className === "caution");
+  return [line(!caution, t("This file is the signed photo."), " ", ...(caution ? [...caution.childNodes, " "] : []),
+    t("Read everything below before relying on it."))];
 }
 
 function showList(view) {
@@ -1462,7 +1482,7 @@ function setTitle(text) {
   document.title = text ? `${t(text)} – GeoTag Authenticator` : "GeoTag Authenticator";
 }
 
-// Only the latest request may update the page.
+// Only the latest request may update the page. Says whether this one did.
 let latest = 0;
 let redraw = () => {}; // shows the current result again, for a change of language
 async function run(busy, task, render = show) {
@@ -1482,23 +1502,24 @@ async function run(busy, task, render = show) {
       ? { headline: "Project not found", message: "Check the project code, or search for the project by name." }
       : { headline: "The request could not be completed", message: error.message };
   }
-  if (id !== latest) return;
+  if (id !== latest) return false;
   document.body.classList.remove("waiting");
   say("");
   redraw = () => render(view);
   redraw();
+  return true;
 }
 
 async function comparePhoto(file) {
   const { compared, ...view } = comparing;
-  await run("Comparing the photo…", async () => {
+  const shown = await run("Comparing the photo…", async () => {
     try {
       return { ...view, compared: { photo: file, ...await sendPhoto(file) } };
     } catch (error) {
       return { ...view, compared: { error: error.message } }; // the record stays on the page
     }
   });
-  $("compared")?.focus();
+  if (shown) $("compared")?.focus();
 }
 
 async function sendPhoto(file) {
@@ -1509,6 +1530,10 @@ async function sendPhoto(file) {
 }
 
 function checkPhoto(file) {
+  if (lookingUp) {
+    held = file;
+    return say("The photo will be compared once the code has loaded…");
+  }
   if (comparing) return comparePhoto(file);
   if (location.pathname !== "/") history.pushState(null, "", "/");
   setView("check");
@@ -1670,10 +1695,15 @@ function openProject(id) {
   }, showProject);
 }
 
-function lookUp(code) {
+let lookingUp = false;
+let held = null; // a photo chosen while its code was loading
+async function lookUp(code) {
   comparing = null; // until this code is shown
+  redraw = () => {}; // or a change of language would bring the last code back
+  held = null;
+  lookingUp = true;
   $("code").value = code;
-  return run("Looking up the code…", async () => {
+  const shown = await run("Looking up the code…", async () => {
     const [{ status, capture }, me] = await Promise.all([
       api(`/v1/verify/${encodeURIComponent(code)}`), api("/v1/me").catch(() => null)]);
     return {
@@ -1683,6 +1713,13 @@ function lookUp(code) {
       canHide: Boolean(me?.account?.is_maintainer),
     };
   });
+  if (!shown) return; // a newer request has taken over
+  lookingUp = false;
+  const file = held;
+  held = null;
+  if (!file) return;
+  if (comparing) await comparePhoto(file);
+  else say("The photo was not compared with this code. Choose it again to check it by itself.");
 }
 
 /* Hiding spam. The server checks who may do it, and records it in a public log. */
@@ -2050,6 +2087,14 @@ function setView(view) {
   onMap = null;
   redraw = () => {};
   comparing = null;
+  lookingUp = false;
+  held = null;
+  // Do not keep someone's photo in memory after they leave it.
+  $("details").replaceChildren();
+  URL.revokeObjectURL(comparedUrl);
+  comparedUrl = "";
+  if ($("preview").src) URL.revokeObjectURL($("preview").src);
+  $("preview").removeAttribute("src");
   document.body.classList.remove("waiting", "comparing");
   clearTimeout(typing);
   $("check").hidden = view !== "check";

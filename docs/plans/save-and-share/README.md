@@ -87,9 +87,11 @@ A code or QR can be copied next to any picture. Someone who scans it sees a vali
 
 | Result | What the page says |
 | --- | --- |
-| Same code, exact | This file is the signed photo |
-| Same code, similar | It looks like the signed photo. Compare the details yourself |
+| Same code, exact | This file is the signed photo, with the record's most serious caution |
+| Same file signed under an earlier code too | It is this code's photo, but an earlier capture holds the same file, with a link |
+| Same code, similar | It looks like the signed photo, but may be resized, edited or another photo of a similar view |
 | Another code | It matches a different capture, with a link. Similar views can cause this |
+| This exact file was also signed later | Any answer above also links to that later capture |
 | No match | No match with this code. It may be cropped or edited, so this does not mean the photo is false |
 
 **Tests:** each row, a hidden capture, an exact copy signed later (`later_copy`), a failed check, and both languages.
