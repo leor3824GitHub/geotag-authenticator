@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +11,8 @@ import 'config.dart';
 import 'device_trust.dart';
 import 'home_screen.dart';
 import 'language.dart';
+import 'location.dart';
+import 'saved_projects.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,15 +22,36 @@ Future<void> main() async {
   final support = await getApplicationSupportDirectory();
   final queue = CaptureQueue(Directory('${support.path}/captures'), api, trust);
   await queue.load();
-  runApp(CaptureApp(api: api, queue: queue, trust: trust));
+  runApp(
+    CaptureApp(
+      api: api,
+      queue: queue,
+      trust: trust,
+      saved: SavedProjects(File('${support.path}/nearby_projects.json')),
+      location: PhoneLocation(),
+    ),
+  );
 }
 
 class CaptureApp extends StatelessWidget {
-  const CaptureApp({super.key, required this.api, required this.queue, required this.trust});
+  const CaptureApp({
+    super.key,
+    required this.api,
+    required this.queue,
+    required this.trust,
+    required this.saved,
+    required this.location,
+    this.tiles,
+  });
 
   final Api api;
   final CaptureQueue queue;
   final DeviceTrust trust;
+  final SavedProjects saved;
+  final LocationSource location;
+
+  /// Replaces the map images in tests.
+  final TileProvider? tiles;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -44,6 +68,6 @@ class CaptureApp extends StatelessWidget {
       ),
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
     ),
-    home: HomeScreen(api: api, queue: queue, trust: trust),
+    home: HomeScreen(api: api, queue: queue, trust: trust, saved: saved, location: location, tiles: tiles),
   );
 }

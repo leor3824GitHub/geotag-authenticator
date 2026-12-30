@@ -10,6 +10,7 @@ import 'capture_queue.dart';
 import 'config.dart';
 import 'device_trust.dart';
 import 'language.dart';
+import 'location.dart';
 import 'manifest.dart';
 
 /// A photo that has been taken but not signed yet.
@@ -114,13 +115,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
     }
     await _positions?.cancel();
     _positions = Geolocator.getPositionStream(
-      // Android's own location service. The default, Google's, first asks people to share more data,
-      // and gives no location at all if they decline.
-      locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.best,
-        forceLocationManager: true,
-        intervalDuration: const Duration(seconds: 2),
-      ),
+      locationSettings: phoneLocationSettings(),
     ).listen(
       (position) {
         if (!mounted) return;

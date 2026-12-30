@@ -2,20 +2,26 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:geotag_capture/api.dart';
-import 'package:geotag_capture/capture_queue.dart';
 import 'package:geotag_capture/language.dart';
-import 'package:geotag_capture/main.dart';
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'capture_queue_test.dart' show FakeTrust, accepted;
+import 'fakes.dart';
 
 /// Text in the screens: sentences, and anything passed directly to t().
 Set<String> appText() {
   const literal = r"'(?:[^'\\\n]|\\.)*'";
   final texts = <String>{};
-  for (final name in ['home_screen', 'capture_screen', 'manifest', 'api']) {
+  for (final name in [
+    'home_screen',
+    'nearby_screen',
+    'my_photos_screen',
+    'filter_sheet',
+    'project_choice',
+    'location',
+    'capture_screen',
+    'manifest',
+    'api',
+  ]) {
     final source = File('lib/$name.dart').readAsStringSync().replaceAll(RegExp(r'//.*'), '');
     // Adjacent literals are one string.
     for (final match in RegExp('(\\bt\\(\\s*)?($literal(?:\\s+$literal)*)').allMatches(source)) {
@@ -24,7 +30,7 @@ Set<String> appText() {
     }
   }
   return texts
-    ..addAll(['Sending…', 'Send now'])
+    ..addAll(['Sending…', 'Send now', 'Has signed photos', 'No signed photos yet'])
     ..remove('GeoTag Capture');
 }
 
@@ -64,7 +70,7 @@ void main() {
   });
 
   group('home screen', () {
-    const english = 'Photograph a public works project';
+    const english = 'Search projects';
 
     Future<void> open(WidgetTester tester, List<Locale> phone) async {
       tester.view
@@ -73,10 +79,7 @@ void main() {
       tester.platformDispatcher.localesTestValue = phone;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-      final api = Api('http://server', MockClient((_) async => accepted()));
-      final trust = FakeTrust();
-      await tester.pumpWidget(CaptureApp(api: api, queue: CaptureQueue(Directory('unused'), api, trust), trust: trust));
-      await tester.pumpAndSettle();
+      await FakeServer().open(tester);
     }
 
     for (final (phone, shown) in [
@@ -94,13 +97,15 @@ void main() {
 
     testWidgets('changes at once with the phone, keeping what was typed and the error', (tester) async {
       await open(tester, [const Locale('en')]);
-      await tester.enterText(find.byType(TextField), 'bad id');
+      await tester.tap(find.text('Enter a contract ID'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, 'bad id');
       await tester.tap(find.text('Open camera'));
-      await tester.pump();
+      await settle(tester);
       const error = 'Use only letters, numbers, dots, hyphens and underscores.';
       expect(find.text(error), findsOneWidget);
       tester.platformDispatcher.localesTestValue = [const Locale('fil')];
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.text(filipino[error]!), findsOneWidget);
       expect(find.text('bad id'), findsOneWidget);
     });

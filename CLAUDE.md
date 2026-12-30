@@ -89,6 +89,8 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 - Detect and report mock location; hash and sign on the device with hardware-backed keys.
 - Attest with Play Integrity (Android) or App Attest (iOS).
 - Queue captures offline and submit them when connected.
+- Opens on Nearby, a map and list of projects. Do not ask for location at launch, and send only places rounded to about 1 km. The nearest 100 projects are kept for offline use, and each set replaces the last.
+- A capture refused with `project_ambiguous` can be signed again for a chosen project, because the server stored nothing.
 
 ## Open decisions
 

@@ -18,10 +18,12 @@ void main() {
 
   testWidgets('takes, signs and sends a photo', (tester) async {
     await app.main();
-    await waitFor(tester, () => find.text('Open camera').evaluate().isNotEmpty, 'the home screen');
-    final before = find.textContaining(RegExp(r'^VT-')).evaluate().length;
+    await waitFor(tester, () => find.text('Enter a contract ID').evaluate().isNotEmpty, 'the home screen');
+    final before = find.textContaining(RegExp(r'^VT-'), skipOffstage: false).evaluate().length;
+    await tester.tap(find.text('Enter a contract ID'));
+    await waitFor(tester, () => find.text('Open camera').evaluate().isNotEmpty, 'the ID box');
 
-    await tester.enterText(find.byType(TextField), 'SAMPLE-0001');
+    await tester.enterText(find.byType(TextField).last, 'SAMPLE-0001');
     await tester.tap(find.text('Open camera'));
     final shutter = find.widgetWithText(FilledButton, 'Take photo');
     await waitFor(

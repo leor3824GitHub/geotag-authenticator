@@ -28,17 +28,18 @@ const filipino = {
   'Change language': 'Palitan ang wika',
   'The language settings could not be opened. Open them from your phone settings.':
       'Hindi mabuksan ang language settings. Buksan ito mula sa settings ng phone mo.',
-  'Photograph a public works project': 'Kunan ng photo ang isang public works project',
   'Your phone signs the photo with its time and location, so that others can check it later. '
           'Anyone with the code can see where and when it was taken.':
       'Sina-sign ng phone mo ang photo kasama ang oras at location nito, para ma-check ito ng iba. '
       'Makikita ng sinumang may code kung saan at kailan ito kinunan.',
-  'Contract ID (optional)': 'Contract ID (optional)',
+  'Contract ID': 'Contract ID',
+  'Enter a contract ID': 'I-type ang contract ID',
+  'Another project on this contract': 'Ibang project sa contract na ito',
+  'Cancel': 'Kanselahin',
   'Printed on the project billboard': 'Naka-print sa billboard ng project',
   'Use only letters, numbers, dots, hyphens and underscores.':
       'Letra, numero, tuldok, gitling (-) at underscore (_) lang ang puwede.',
-  'No project has this contract ID. Check it, or leave it blank.':
-      'Walang project na may ganitong contract ID. I-check ito, o iwanang blangko.',
+  'No project has this contract ID.': 'Walang project na may ganitong contract ID.',
   'This contract covers several projects. Choose the one you are at.':
       'Maraming project ang sakop ng contract na ito. Piliin kung nasaan ka.',
   'Open camera': 'Buksan ang camera',
@@ -60,6 +61,73 @@ const filipino = {
   'Remove from this phone': 'Alisin sa phone na ito',
   'QR code for {code}': 'QR code para sa {code}',
   'Close': 'Isara',
+
+  'Choose project': 'Piliin ang project',
+  'This contract covers several projects. Choose the one you photographed.':
+      'Maraming project ang sakop ng contract na ito. Piliin ang kinunan mo ng photo.',
+  'Map images come from OpenStreetMap, which can tell roughly which area you are viewing. '
+          'This phone keeps the last list of projects near you for use without a connection.':
+      'Galing sa OpenStreetMap ang mga larawan ng mapa, kaya malalaman nito kung anong lugar, humigit-kumulang, '
+      'ang tinitingnan mo. Itinatago ng phone na ito ang huling listahan ng mga project na malapit sa iyo, '
+      'para magamit kahit walang connection.',
+
+  // Nearby
+  'Nearby': 'Malapit',
+  'Camera': 'Camera',
+  'My photos': 'Mga photo ko',
+  'Search projects': 'Maghanap ng project',
+  'Filters': 'Mga filter',
+  'Region': 'Rehiyon',
+  'Province': 'Probinsya',
+  'Project type': 'Uri ng project',
+  'All': 'Lahat',
+  'Not stated': 'Hindi nakasaad',
+  'Only projects without signed photos': 'Mga project lang na wala pang signed photos',
+  'Show projects': 'Ipakita ang mga project',
+  'Clear filters': 'Alisin ang mga filter',
+  'The filters need a connection to the server.': 'Kailangan ng connection sa server para sa mga filter.',
+  'Use my location': 'Gamitin ang location ko',
+  'Your location is sent rounded to about 1 km, only to find projects near you.':
+      'Ipapadala ang location mo na naka-round sa mga 1 km, para lang mahanap ang mga project na malapit sa iyo.',
+  'Location is not allowed. You can still search and browse the map.':
+      'Hindi pinayagan ang location. Puwede ka pa ring maghanap at tumingin sa mapa.',
+  'Location is turned off on this phone.': 'Naka-off ang location sa phone na ito.',
+  'Your location could not be found. Try again in the open.':
+      'Hindi nahanap ang location mo. Subukan ulit sa lugar na walang harang.',
+  'You are here': 'Nandito ka',
+  'Loading projects…': 'Nilo-load ang mga project…',
+  'The projects could not be loaded. Check your connection.':
+      'Hindi na-load ang mga project. I-check ang connection mo.',
+  'No connection. These are the projects saved on {date}.':
+      'Walang connection. Ito ang mga project na na-save noong {date}.',
+  'No project matches.': 'Walang tumugmang project.',
+  'Try again': 'Subukan ulit',
+  'Clear search and filters': 'Alisin ang search at mga filter',
+  'Show or hide the list': 'Ipakita o itago ang listahan',
+  'Show more': 'Magpakita pa',
+  '{n} project': '{n} project',
+  '{n} projects': '{n} projects',
+  'nearest first': 'pinakamalapit muna',
+  '{distance} away': '{distance} ang layo',
+  '{n} projects. Zoom in.': '{n} projects. Palakihin ang mapa.',
+  '{n} projects at this point': '{n} projects sa puntong ito',
+  'Several projects are at this point': 'Ilang project ang nasa puntong ito',
+  'Has signed photos': 'May signed photos',
+  'No signed photos yet': 'Wala pang signed photos',
+  '{n} signed photo': '{n} signed photo',
+  '{n} signed photos': '{n} signed photos',
+  'Contract ID {id}': 'Contract ID {id}',
+  'Project code {id}': 'Project code {id}',
+  'Location doubtful': 'Kaduda-duda ang location',
+  'No usable location': 'Walang magagamit na location',
+  'You can send a photo, but it will not count toward a public status.':
+      'Puwede kang magpadala ng photo, pero hindi ito mabibilang sa public status.',
+  'The recorded location is copied from the source and may be wrong.':
+      'Kinopya mula sa source ang naka-record na location, at puwedeng mali ito.',
+  'These records are copied from public sources and may be wrong or out of date. '
+          'A listing does not show that the work was done.':
+      'Kinopya ang mga record na ito mula sa public sources, at puwedeng may mali o luma na. '
+      'Kahit nasa listahan ang project, hindi ibig sabihin na nagawa na ito.',
 
   // Camera
   'This phone has no rear camera.': 'Walang camera sa likod ang phone na ito.',
