@@ -89,6 +89,12 @@ test('takes, signs and sends a photo, labeled as simulated', async ({ request })
   expect(await check.json()).toMatchObject({ status: 'CRYPTO_VERIFIED', capture: { verification_code: code } });
   expect(shared.bytes.includes(new Date().getFullYear() + ':')).toBe(false); // how EXIF writes a time
 
+  // The saved file is the same one.
+  await phone.tap('Save photo');
+  const saved = await phone.saveInSystemScreen(`${code}.jpg`);
+  await phone.see('Photo saved.');
+  expect(saved.equals(shared.bytes)).toBe(true);
+
   await phone.tap('Delete or remove');
   await phone.tap('Delete photo, keep code');
   await phone.tap('Delete');

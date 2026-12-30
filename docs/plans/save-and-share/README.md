@@ -1,6 +1,6 @@
 # Save and share a signed photo: plan
 
-**Status:** proposed on 2026-12-30. Phases 1 and 2 are built. Phase 3 is next.
+**Status:** proposed on 2026-12-30. Phases 1 to 3 are built. Decide on phase 4 after the field test.
 
 **Goal:** the person who took a signed photo can keep it, and give it to others who can then check it.
 
@@ -82,6 +82,7 @@ Use plugins that support Android and iOS; `share_plus` is the likely choice for 
 A code or QR can be copied next to any picture. Someone who scans it sees a valid record, and may take it as proof of the wrong photo. Sharing makes this more likely.
 
 - On `/v/{code}`, say that the record belongs to one photo, and ask "Is this the photo you have?" with the usual drop area.
+- A hidden capture offers no comparison, because hidden photos are left out of photo checks.
 - Send the file to `POST /v1/verify/image`, and compare the returned code with the one on the page.
 
 | Result | What the page says |
