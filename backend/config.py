@@ -22,7 +22,8 @@ def read_maintainers(text: str) -> frozenset[str]:
     for account in accounts:
         provider, _, account_id = account.partition(":")
         if provider not in SIGN_IN_PROVIDERS or not account_id.isdecimal():
-            raise ValueError("MAINTAINERS must list account IDs such as github:12345, separated by commas.")
+            raise ValueError("MAINTAINERS must list account numbers such as github:12345, not usernames. "
+                             "Separate several with commas. The /account page shows yours after you sign in.")
     return frozenset(accounts)
 
 

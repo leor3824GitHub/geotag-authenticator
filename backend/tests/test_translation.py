@@ -50,9 +50,12 @@ def script_text():
 
 
 def server_text():
-    imaging = (WEB_PAGE.parent.parent / "backend" / "imaging.py").read_text(encoding="utf-8")
-    errors = set(re.findall(r'api_error\(\d+, "\w+", "([^"]+)"\)', imaging))
-    assert errors
+    errors = set()
+    for name in ("imaging.py", "uploads.py"):
+        source = (WEB_PAGE.parent.parent / "backend" / name).read_text(encoding="utf-8")
+        found = set(re.findall(r'api_error\(\d+, "\w+", "([^"]+)"\)', source))
+        assert found, name
+        errors |= found
     return errors | set(IMAGE_MESSAGES.values())
 
 

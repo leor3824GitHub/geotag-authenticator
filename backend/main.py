@@ -115,6 +115,10 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/projects/{contract_id}", include_in_schema=False)
     @app.get("/v/{verification_code}", include_in_schema=False)
     @app.get("/account", include_in_schema=False)
+    @app.get("/contribute", include_in_schema=False)
+    @app.get("/contribute/{upload_id}", include_in_schema=False)
+    @app.get("/upload-log", include_in_schema=False)
+    @app.get("/upload-log/{upload_id}", include_in_schema=False)
     def web_page():
         return FileResponse(WEB_PAGE, headers={"Cache-Control": "no-cache"})
 

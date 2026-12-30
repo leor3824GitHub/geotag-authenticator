@@ -1,6 +1,6 @@
 # Plan: contributing Project DIME data through the web page
 
-Status: steps 1 to 4 are done. The pages in step 5 are not built, so uploading works only through the API.
+Status: all five steps are built. Sign-in has been tried with a real GitHub account, but not with Google.
 
 ## Goal
 
