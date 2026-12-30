@@ -160,6 +160,12 @@
   #result:not([hidden]) ~ #check .drop { margin-top: .9rem; padding: 1rem; }
   #result:not([hidden]) ~ #check .drop svg { display: none; }
 
+  /* On a code's page, the photo goes into the comparison instead. */
+  .comparing .photo-only { display: none; }
+  .comparing #lookup { margin-top: 0; }
+  .compare .drop { margin: .9rem 0 .5rem; padding: 1rem; background: var(--paper); }
+  .compare img { display: block; max-width: 100%; max-height: 10rem; margin: .9rem 0; border-radius: 6px; }
+
   /* Result */
   #back { display: inline-block; margin-bottom: .75rem; font-weight: 600; }
   #preview { display: block; max-width: 100%; max-height: 13rem; margin-bottom: 1rem; border-radius: 6px; }
@@ -394,16 +400,16 @@
   </section>
 
   <section id="check">
-  <h1 tabindex="-1" data-t>Check a project photo</h1>
+  <h1 class="photo-only" tabindex="-1" data-t>Check a project photo</h1>
   <p id="intro" data-t>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
 
-  <label class="drop" id="drop">
+  <label class="drop photo-only" id="drop">
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h26v19H3z"/><path d="M3 22l8-7 6 5 4-3 8 6"/><circle cx="22" cy="13" r="2.5"/></svg>
     <strong><span class="mouse" data-t>Drop or paste a photo, or choose one</span><span class="touch" data-t>Choose a photo</span></strong>
     <span class="note" data-t>JPEG, PNG or WebP, up to 20 MB</span>
   </label>
-  <p class="note" data-t>The photo is sent to this server to be compared. It is not stored.</p>
+  <p class="note photo-only" data-t>The photo is sent to this server to be compared. It is not stored.</p>
 
   <form id="lookup">
     <label for="code" data-t>Or enter the code printed with the photo</label>
@@ -646,7 +652,14 @@ const FIL = {
   "Opening the project…": "Binubuksan ang project…",
   "Looking up the code…": "Hinahanap ang code…",
   "Signed capture on record": "May signed capture sa record",
-  "To confirm that a printed or posted photo is the same one, check the photo itself below.": "Para makumpirma na iyon din ang naka-print o naka-post na photo, i-check ang mismong photo sa ibaba.",
+  "Is this the photo you have?": "Ito ba ang photo na hawak mo?",
+  "This record belongs to one photo, which is not stored here. Anyone can copy a code next to another picture, so compare yours.": "Para sa iisang photo lang ang record na ito, at hindi nakatago rito ang photo. Puwedeng kopyahin ng kahit sino ang code at ilagay sa tabi ng ibang larawan, kaya ikumpara ang hawak mo.",
+  "This file is the photo signed with this code, but it closely resembles an earlier capture:": "Ang file na ito ang photo na na-sign gamit ang code na ito, pero kahawig na kahawig nito ang mas naunang capture:",
+  "The photo does not match this code. It may have been cropped, edited or scanned, so this does not mean that it is false.": "Hindi tugma ang photo sa code na ito. Baka na-crop, na-edit o na-scan ito, kaya hindi ibig sabihin nito na hindi totoo ang photo.",
+  "The photo matches a different capture:": "Tugma ang photo sa ibang capture:",
+  "Two captures can show the same view or hold the same photo, so compare the details of both.": "Puwedeng iisa ang tanawin o ang mismong photo ng dalawang capture, kaya ikumpara ang mga detalye ng dalawa.",
+  "This file is the signed photo. Read the cautions and details below before relying on it.": "Ang file na ito ang signed photo. Basahin muna ang mga paalala at detalye sa ibaba bago ito pagkatiwalaan.",
+  "It looks like the signed photo, as a resized or compressed copy would. Compare the details yourself.": "Kamukha ito ng signed photo, gaya ng kopyang ni-resize o ni-compress. Ikumpara mo mismo ang mga detalye.",
   "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
   "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
   "A later signed capture holds this exact file, but the photo closely resembles the earlier capture shown here. Compare both before relying on either.": "May mas huling signed capture na may mismong file na ito, pero kahawig na kahawig ng photo ang mas naunang capture na nakikita rito. Ikumpara ang dalawa bago umasa sa alinman.",
@@ -1131,7 +1144,10 @@ function details(capture, project) {
   return parts;
 }
 
-function show({ headline, status = "", message = "", capture = null, project = null, photo = null, later_copy: laterCopy = null, canHide = false }) {
+function show(view) {
+  const { headline, status = "", message = "", capture = null, project = null, photo = null, later_copy: laterCopy = null, canHide = false } = view;
+  comparing = capture && !photo && !capture.hidden ? view : null; // a hidden photo is left out of photo checks
+  document.body.classList.toggle("comparing", Boolean(comparing));
   $("headline").textContent = t(headline);
   $("status").textContent = status && t("Status: {status}", { status });
   $("message").textContent = t(message);
@@ -1141,6 +1157,7 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("details").replaceChildren(
     ...(laterCopy ? [el("ul", { className: "checks cautions" }, el("li", { className: "caution" }, t("The later capture of this exact file:"), " ",
       el("a", { href: `/v/${encodeURIComponent(laterCopy)}`, textContent: laterCopy }), "."))] : []),
+    ...(comparing ? [compareBlock(view)] : []),
     ...(capture ? details(capture, project) : []),
     ...(canHide ? hideControls(capture) : []));
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
@@ -1150,6 +1167,53 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("result").hidden = false;
   drawMap(capture);
   $("headline").focus();
+}
+
+// A code can be copied next to any picture, so its page asks for the photo itself.
+let comparing = null; // the code's page that a chosen photo is compared with
+let comparedUrl = "";
+function compareBlock({ capture, compared }) {
+  URL.revokeObjectURL(comparedUrl);
+  comparedUrl = "";
+  const file = el("input", { type: "file", id: "compare", accept: "image/jpeg,image/png,image/webp" });
+  file.addEventListener("change", () => { if (file.files[0]) checkPhoto(file.files[0]); });
+  const parts = [
+    el("h3", { textContent: t("Is this the photo you have?") }),
+    el("p", { textContent: t("This record belongs to one photo, which is not stored here. Anyone can copy a code next to another picture, so compare yours.") }),
+  ];
+  if (compared) {
+    if (compared.photo) {
+      comparedUrl = URL.createObjectURL(compared.photo);
+      parts.push(el("img", { src: comparedUrl, alt: t("The photo you checked") }));
+    }
+    parts.push(el("div", { id: "compared", tabIndex: -1 }, ...comparison(compared, capture.verification_code)));
+  }
+  parts.push(
+    el("label", { className: "drop" }, file, el("strong", {},
+      el("span", { className: "mouse", textContent: t("Drop or paste a photo, or choose one") }),
+      el("span", { className: "touch", textContent: t("Choose a photo") }))),
+    el("p", { className: "note", textContent: t("The photo is sent to this server to be compared. It is not stored.") }));
+  return el("section", { className: "block source compare" }, ...parts);
+}
+
+// What the photo check says about this code.
+function comparison({ error, status, capture, later_copy: laterCopy }, code) {
+  if (error) return [el("p", { role: "alert", textContent: t(error) })];
+  const line = (ok, ...content) => el("ul", { className: ok ? "checks" : "checks cautions" }, el("li", { className: ok ? "" : "caution" }, ...content));
+  const other = capture && el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code });
+  if (laterCopy === code) {
+    return [line(false, t("This file is the photo signed with this code, but it closely resembles an earlier capture:"), " ", other, ".")];
+  }
+  if (!capture) {
+    return [line(false, t("The photo does not match this code. It may have been cropped, edited or scanned, so this does not mean that it is false."))];
+  }
+  if (capture.verification_code !== code) {
+    return [line(false, t("The photo matches a different capture:"), " ", other, ". ",
+      t("Two captures can show the same view or hold the same photo, so compare the details of both."))];
+  }
+  return [status === "CRYPTO_VERIFIED"
+    ? line(true, t("This file is the signed photo. Read the cautions and details below before relying on it."))
+    : line(false, t("It looks like the signed photo, as a resized or compressed copy would. Compare the details yourself."))];
 }
 
 function showList(view) {
@@ -1409,7 +1473,7 @@ async function run(busy, task, render = show) {
   try {
     view = await task();
     const contract = view.capture?.contract_id;
-    if (contract) view.project = await api(`/v1/projects/${encodeURIComponent(contract)}`).catch(() => null);
+    if (contract && view.project === undefined) view.project = await api(`/v1/projects/${encodeURIComponent(contract)}`).catch(() => null);
   } catch (error) {
     render = show;
     view = error.code === "capture_not_found"
@@ -1425,14 +1489,31 @@ async function run(busy, task, render = show) {
   redraw();
 }
 
+async function comparePhoto(file) {
+  const { compared, ...view } = comparing;
+  await run("Comparing the photo…", async () => {
+    try {
+      return { ...view, compared: { photo: file, ...await sendPhoto(file) } };
+    } catch (error) {
+      return { ...view, compared: { error: error.message } }; // the record stays on the page
+    }
+  });
+  $("compared")?.focus();
+}
+
+async function sendPhoto(file) {
+  if (file.size > MAX_BYTES) throw new Error("This file is larger than 20 MB. Choose a smaller copy.");
+  const form = new FormData();
+  form.append("image", file);
+  return api("/v1/verify/image", { method: "POST", body: form });
+}
+
 function checkPhoto(file) {
+  if (comparing) return comparePhoto(file);
   if (location.pathname !== "/") history.pushState(null, "", "/");
   setView("check");
   run("Comparing the photo…", async () => {
-    if (file.size > MAX_BYTES) throw new Error("This file is larger than 20 MB. Choose a smaller copy.");
-    const form = new FormData();
-    form.append("image", file);
-    const result = await api("/v1/verify/image", { method: "POST", body: form });
+    const result = await sendPhoto(file);
     return { headline: HEADLINES[result.status], photo: file, ...result };
   });
 }
@@ -1590,6 +1671,7 @@ function openProject(id) {
 }
 
 function lookUp(code) {
+  comparing = null; // until this code is shown
   $("code").value = code;
   return run("Looking up the code…", async () => {
     const [{ status, capture }, me] = await Promise.all([
@@ -1597,7 +1679,6 @@ function lookUp(code) {
     return {
       headline: HEADLINES[status] ?? "Signed capture on record",
       status: status ?? "",
-      message: "To confirm that a printed or posted photo is the same one, check the photo itself below.",
       capture,
       canHide: Boolean(me?.account?.is_maintainer),
     };
@@ -1968,7 +2049,8 @@ function setView(view) {
   clearTimeout(mapTimer);
   onMap = null;
   redraw = () => {};
-  document.body.classList.remove("waiting");
+  comparing = null;
+  document.body.classList.remove("waiting", "comparing");
   clearTimeout(typing);
   $("check").hidden = view !== "check";
   $("projects").hidden = view !== "projects";
@@ -2108,11 +2190,12 @@ $("file").addEventListener("change", (event) => {
   event.target.value = ""; // so the same file can be chosen again
 });
 // Accept a drop anywhere, so a near miss does not make the browser open the photo instead.
-addEventListener("dragover", (event) => { event.preventDefault(); $("drop").classList.add("over"); });
-addEventListener("dragleave", (event) => { if (!event.relatedTarget) $("drop").classList.remove("over"); });
+const setOver = (over) => document.querySelectorAll(".drop").forEach((node) => node.classList.toggle("over", over));
+addEventListener("dragover", (event) => { event.preventDefault(); setOver(true); });
+addEventListener("dragleave", (event) => { if (!event.relatedTarget) setOver(false); });
 addEventListener("drop", (event) => {
   event.preventDefault();
-  $("drop").classList.remove("over");
+  setOver(false);
   if (!$("data").hidden) {
     if ($("export") && event.dataTransfer.files[0]) $("export").files = event.dataTransfer.files;
     return;

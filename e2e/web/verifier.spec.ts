@@ -70,6 +70,86 @@ test('a code opens its capture, an unknown one says so, and Back returns', async
   await expect(page.locator('#guide')).toBeVisible();
 });
 
+test.describe('comparing a photo with a code', () => {
+  const result = (page: Page) => page.locator('#compared');
+  const choose = async (page: Page, name: 'exact' | 'resized' | 'unrelated', code = codes().online) => {
+    await page.goto(`/v/${code}`);
+    await expect(page.getByRole('heading', { name: 'Is this the photo you have?' })).toBeVisible();
+    await expect(page.locator('#drop')).toBeHidden(); // only one place for a photo
+    await page.setInputFiles('#compare', photo(name));
+  };
+
+  for (const [name, text, isCaution] of [
+    ['exact', 'This file is the signed photo.', false],
+    ['resized', 'It looks like the signed photo', true],
+    ['unrelated', 'this does not mean that it is false', true],
+  ] as const) {
+    test(`${name} photo`, async ({ page }) => {
+      await choose(page, name);
+      await expect(result(page)).toContainText(text);
+      await expect(result(page)).toBeFocused();
+      await expect(result(page).locator('.caution')).toHaveCount(isCaution ? 1 : 0);
+      await expect(page).toHaveURL(`/v/${codes().online}`);
+      await expect(page.locator('.siteline')).toBeVisible(); // the record stays
+      await expect(page.locator('.checks li.caution').filter({ hasText: 'could have been faked' })).toBeVisible();
+      await page.locator('#lang').click();
+      await expect(page.getByRole('heading', { name: 'Ito ba ang photo na hawak mo?' })).toBeVisible();
+      await expect(result(page)).not.toContainText(text);
+    });
+  }
+
+  test('a photo of another code links to that one', async ({ page }) => {
+    await choose(page, 'exact', codes().offline);
+    await expect(result(page)).toContainText('matches a different capture');
+    await result(page).getByRole('link', { name: codes().online }).click();
+    await expect(page).toHaveURL(`/v/${codes().online}`);
+    await expect(headline(page)).toBeVisible();
+    await expect(result(page)).toHaveCount(0); // the photo was compared with the other code
+  });
+
+  test('the exact file of a later copy says that it resembles an earlier capture', async ({ page, request }) => {
+    const { capture } = await (await request.get(`/v1/verify/${codes().online}`)).json();
+    await page.route('**/v1/verify/image', (route) => route.fulfill({
+      json: { status: 'DERIVED_MATCH', message: '', hamming_distance: 0, capture, later_copy: codes().duplicate },
+    }));
+    await choose(page, 'exact', codes().duplicate);
+    await expect(result(page)).toContainText('closely resembles an earlier capture');
+    await expect(result(page).getByRole('link', { name: codes().online })).toBeVisible();
+  });
+
+  test('a failed check keeps the record, and can be tried again', async ({ page }) => {
+    let fails = true;
+    await page.route('**/v1/verify/image', (route) => fails
+      ? route.fulfill({ status: 503, json: { detail: { code: 'server_busy', message: 'Many photos are being checked. Try again in a minute.' } } })
+      : route.continue());
+    await choose(page, 'exact');
+    await expect(result(page).getByRole('alert')).toHaveText('Many photos are being checked. Try again in a minute.');
+    await expect(page.locator('.siteline')).toBeVisible();
+    fails = false;
+    await page.setInputFiles('#compare', photo('exact'));
+    await expect(result(page)).toContainText('This file is the signed photo.');
+  });
+
+  test('a hidden photo cannot be compared', async ({ page, request }) => {
+    const answer = await (await request.get(`/v1/verify/${codes().online}`)).json();
+    Object.assign(answer.capture, { hidden: true, hidden_reason: 'Synthetic reason' });
+    await page.route('**/v1/verify/VT-*', (route) => route.fulfill({ json: answer }));
+    await page.goto(`/v/${codes().online}`);
+    await expect(page.locator('.checks li.caution').filter({ hasText: 'Synthetic reason' })).toBeVisible();
+    await expect(page.locator('#compare')).toHaveCount(0);
+    await expect(page.locator('#drop')).toBeVisible();
+  });
+
+  test('leaving the code goes back to the usual photo check', async ({ page }) => {
+    await choose(page, 'exact');
+    await expect(result(page)).toBeVisible();
+    await page.goto('/');
+    await page.setInputFiles('#file', photo('exact'));
+    await expect(headline(page)).toHaveText('Exact copy of a signed photo');
+    await expect(page.locator('#compare')).toHaveCount(0);
+  });
+});
+
 test('a capture shows only a rough place and the day', async ({ page }) => {
   await page.goto(`/v/${codes().online}`);
   const details = page.locator('#details');

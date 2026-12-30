@@ -9,7 +9,7 @@ An open-source, read-only tool for checking photos of Philippine public infrastr
 1. **Take a photo in the app.** It uses the live camera only; there is no way to pick a photo from the gallery.
 2. **The phone signs it.** The app fingerprints the photo (SHA-256) and signs that fingerprint together with the location, GPS accuracy, time and project. The signing key is made on the phone and cannot be copied out of it.
 3. **The server checks it** and gives the photo a code such as `VT-8K2M-9PXR`, with a link and QR code.
-4. **Anyone can look it up.** Enter the code or scan the QR code to see the record, or drop a photo on the web page to search for a matching signed one.
+4. **Anyone can look it up.** Enter the code or scan the QR code to see the record, and compare the photo you have with it, or drop a photo on the web page to search for a matching signed one.
 
 ### What the server checks
 

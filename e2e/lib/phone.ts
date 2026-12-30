@@ -141,6 +141,30 @@ export class Phone {
     }
   }
 
+  /** Presses Save on Android's own screen, and takes the saved file away again. Reads nothing else there. */
+  async saveInSystemScreen(name: string): Promise<Buffer> {
+    const find = async () => (await this.shell(`find /sdcard/ -name '${name}' 2>/dev/null; true`)).trim();
+    const end = Date.now() + 30_000;
+    for (let pressed = false; ; ) {
+      const xml = pressed ? '' : await this.adb('exec-out', 'uiautomator', 'dump', '/dev/tty').catch(String);
+      const button = /<node\s[^>]*text="save"[^>]*documentsui[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(xml);
+      if (button) {
+        const [x1, y1, x2, y2] = button.slice(1).map(Number);
+        await this.shell(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
+        pressed = true;
+      }
+      const file = pressed ? await find() : '';
+      if (file && !file.includes('\n')) {
+        await sleep(500); // until it is written
+        const bytes = Buffer.from(await this.shell(`base64 '${file}'`), 'base64');
+        await this.shell(`rm '${file}'`);
+        return bytes;
+      }
+      if (Date.now() > end) throw new Error(pressed ? 'The photo was not saved.' : 'The save screen did not open.');
+      await sleep(250);
+    }
+  }
+
   // Acting
 
   async tap(label: Label, options?: { timeout?: number; className?: string }): Promise<void> {
