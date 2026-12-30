@@ -14,6 +14,21 @@ flutter run --dart-define=API_BASE_URL=http://localhost:8000
 
 Release builds need an `https://` address in `API_BASE_URL` and refuse phones without hardware-backed keys.
 
+## Release signing
+
+Release builds are signed with the key named in `android/key.properties`, which git ignores. Without that file they are left unsigned, and phones refuse them.
+
+```properties
+storeFile=C:/path/outside/this/repository/geotag-release.jks
+storePassword=...
+keyAlias=geotag
+keyPassword=...
+```
+
+Keep a backup of the key and its password somewhere safe, away from this computer. Without them, an installed app can never be updated, only removed and installed again, which deletes unsent photos. Never commit or share either one.
+
+Keep the same key: Android's ID for the app, and so `phone_id_hash`, depends on it. With Play App Signing, Google signs the app that people get, so that copy has another ID than one you install yourself.
+
 ## Play Integrity
 
 Without this, captures are labeled as coming from an unchecked phone and never count toward a project's status. It needs a Google Play developer account. Not yet tried with real credentials.
