@@ -59,27 +59,36 @@ To keep public statuses neutral, objective, and resistant to manipulation:
 ---
 
 ## 7. Repository Structure
+Status as of 2026-12-30. Main files only.
+
 ```text
 geotag-authenticator/
-├── LICENSE
-├── README.md                     # Created (Apache-2.0, disclaimer, quick start)
-├── SECURITY.md                   # Created (threat model, RA 10173 privacy rules)
-├── PROJECT_BLUEPRINT.md          # This document
-├── docker-compose.yml            # Created (PostGIS 16-3.4 + FastAPI)
+├── LICENSE                       # Apache-2.0
+├── README.md                     # Built (disclaimer, quick start, current limits)
+├── SECURITY.md                   # Built (reporting, known limitations)
+├── TODO.md                       # Open limits of photo matching
+├── geotag_authenticator_project_blueprint.md  # This document
+├── docker-compose.yml            # Built (PostGIS 16-3.4 + FastAPI)
 ├── backend/
-│   ├── Dockerfile                # Created (Python 3.12-slim + Pillow deps)
-│   ├── requirements.txt          # Created (FastAPI, imagehash, psycopg)
-│   ├── main.py                   # Created (in-memory MVP API starter)
-│   ├── db/schema.sql             # Created (PostGIS tables & indexes)
-│   └── seed_projects.sample.json # Created (synthetic read-only placeholder)
-├── mobile/                       # Pending: Flutter capture flow
-└── web/                          # Pending: Single-file Leaflet verifier UI
+│   ├── Dockerfile                # Built (Python 3.12-slim + Pillow deps)
+│   ├── requirements.txt          # Built (FastAPI, imagehash, psycopg)
+│   ├── main.py                   # Built (API on PostgreSQL/PostGIS)
+│   ├── attestation.py            # Built (Play Integrity; not yet tried with real credentials)
+│   ├── db/schema.sql             # Built (PostGIS tables & indexes)
+│   ├── seed_projects.sample.json # Built (synthetic sample, loaded at startup)
+│   ├── tests/                    # Built (run against real PostGIS)
+│   └── tools/                    # Built (Project DIME export converter)
+├── mobile/                       # Built for Android: Flutter capture flow; no iOS version
+├── web/index.html                # Built: single-file Leaflet verifier UI
+└── e2e/                          # Built: browser and Android end-to-end tests
 ```
 
 ---
 
 ## 8. Roadmap / Next Steps
-1. **Wire `backend/main.py` to PostgreSQL/PostGIS:** Replace the in-memory dictionaries with the `schema.sql` tables and load `seed_projects.sample.json` on startup.
-2. **Build `web/index.html`:** Create a single-file Leaflet + OpenStreetMap verifier page supporting QR code lookups and drag-and-drop `pHash` checking.
-3. **Build the Flutter Mobile Capture Flow:** Implement the live-only camera lock, `geolocator` mock-GPS check, `SHA-256` manifest signing, and offline submission queue.
-4. **Field Test:** Print a test QR audit card and verify GPS accuracy, geofence drift, and `pHash` scan matching at 1–2 local project sites.
+1. **Done — Wire `backend/main.py` to PostgreSQL/PostGIS:** Uses the `schema.sql` tables and loads `seed_projects.sample.json` on startup.
+2. **Done — Build `web/index.html`:** Single-file Leaflet + OpenStreetMap verifier page supporting verification code lookups and drag-and-drop `pHash` checking.
+3. **Done for Android — Build the Flutter Mobile Capture Flow:** Live-only camera, mock-GPS check, `SHA-256` manifest signing, and offline submission queue.
+4. **Pending — Try Play Integrity with real Google credentials:** Until this works, no real capture can reach `PASS`, so no project can become `CORROBORATED` or `DISCREPANCY_FLAGGED`. Setup is in `mobile/README.md`.
+5. **Pending — Field Test:** Print a test QR audit card and verify GPS accuracy, geofence drift, and `pHash` scan matching at 1–2 local project sites. Tune the provisional `pHash` threshold on the results.
+6. **Not built — Remaining design items:** iOS app with `App Attest`, and the evidence pack for projects marked `DISCREPANCY_FLAGGED`.
