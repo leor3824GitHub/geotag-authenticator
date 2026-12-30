@@ -13,6 +13,7 @@ import 'my_photos_screen.dart';
 import 'nearby_screen.dart';
 import 'project_choice.dart';
 import 'saved_projects.dart';
+import 'theme.dart';
 
 /// Nearby and My photos, with the camera between them.
 class HomeScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class HomeScreen extends StatefulWidget {
     required this.trust,
     required this.saved,
     required this.location,
+    required this.appearance,
     this.tiles,
   });
 
@@ -31,6 +33,7 @@ class HomeScreen extends StatefulWidget {
   final DeviceTrust trust;
   final SavedProjects saved;
   final LocationSource location;
+  final Appearance appearance;
   final TileProvider? tiles;
 
   @override
@@ -97,6 +100,19 @@ class _HomeScreenState extends State<HomeScreen> {
     appBar: AppBar(
       title: const Text('GeoTag Capture'),
       actions: [
+        PopupMenuButton<ThemeMode>(
+          tooltip: context.t('Appearance'),
+          icon: Icon(context.isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+          onSelected: (mode) => unawaited(widget.appearance.choose(mode)),
+          itemBuilder: (context) => [
+            for (final (mode, label) in [
+              (ThemeMode.system, context.t('Same as phone')),
+              (ThemeMode.light, context.t('Light')),
+              (ThemeMode.dark, context.t('Dark')),
+            ])
+              CheckedPopupMenuItem(value: mode, checked: widget.appearance.value == mode, child: Text(label)),
+          ],
+        ),
         Tooltip(
           message: context.t('Change language'),
           child: TextButton.icon(
@@ -118,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
             tiles: widget.tiles,
             onTakePhoto: _openCamera,
           ),
-          MyPhotosScreen(api: widget.api, queue: widget.queue, onSend: _send),
+          MyPhotosScreen(api: widget.api, queue: widget.queue, onSend: _send, onTakePhoto: _openCamera),
         ],
       ),
     ),
@@ -127,7 +143,18 @@ class _HomeScreenState extends State<HomeScreen> {
       onDestinationSelected: (index) => index == 1 ? _openCamera() : setState(() => _showPhotos = index == 2),
       destinations: [
         NavigationDestination(icon: const Icon(Icons.map_outlined), label: context.t('Nearby')),
-        NavigationDestination(icon: const Icon(Icons.photo_camera), label: context.t('Camera')),
+        NavigationDestination(
+          // The main thing to do here, so it stands out.
+          icon: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(Icons.photo_camera, color: Theme.of(context).colorScheme.onPrimary),
+          ),
+          label: context.t('Camera'),
+        ),
         NavigationDestination(
           icon: ListenableBuilder(
             listenable: widget.queue,
