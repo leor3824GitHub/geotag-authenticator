@@ -279,3 +279,23 @@ test.describe('contributed project data', () => {
     await expect(page.getByRole('heading', { name: 'Review this upload' })).toBeVisible();
   });
 });
+
+test('a withdrawn project warns, and shows no source or status', async ({ page }) => {
+  await page.route('**/v1/projects/SAMPLE-0001', async (route) => {
+    const project = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...project, withdrawn: true, latitude: null, longitude: null, location_note: null } });
+  });
+  await page.goto('/projects/SAMPLE-0001');
+  await expect(page.getByText('This project was withdrawn: the upload that added it was undone.')).toBeVisible();
+  await expect(page.getByText('Open the source record')).toHaveCount(0);
+  await expect(page.locator('#details').getByText('No public status')).toHaveCount(0);
+
+  await page.route('**/v1/verify/*', async (route) => {
+    const receipt = await (await route.fetch()).json();
+    Object.assign(receipt.capture, { project_withdrawn: true, claimed_latitude: null, claimed_longitude: null, distance_m: null, within_geofence: null });
+    await route.fulfill({ json: receipt });
+  });
+  await page.goto(`/v/${codes().online}`);
+  await expect(page.locator('.checks li.caution').filter({ hasText: 'This project was withdrawn' })).toBeVisible();
+  await expect(page.getByText('Open the source record')).toHaveCount(0);
+});

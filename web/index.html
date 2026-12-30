@@ -731,11 +731,14 @@ const FIL = {
   "Reason for rejecting, which the uploader will see": "Dahilan ng pagtanggi, na makikita ng nag-upload",
   "Reject": "Tanggihan",
   "Undo this upload": "Bawiin ang upload na ito",
-  "Undo this upload? Changed projects go back to their old details, and added ones are removed unless they have signed photos.": "Bawiin ang upload na ito? Babalik sa dating detalye ang mga binagong project, at aalisin ang mga idinagdag maliban kung may signed photos.",
+  "Undo this upload? Changed projects go back to their old details. Added ones are removed, or marked as withdrawn if they have signed photos.": "Bawiin ang upload na ito? Babalik sa dating detalye ang mga binagong project. Aalisin ang mga idinagdag, o mamarkahang binawi kung may signed photos.",
   "The upload is approved, and the projects are updated.": "Na-approve ang upload, at updated na ang mga project.",
   "The upload is rejected. No project changed.": "Tinanggihan ang upload. Walang nabagong project.",
   "The upload is undone.": "Nabawi na ang upload.",
-  "The upload is undone. {n} added projects stay because they have signed photos.": "Nabawi na ang upload. Mananatili ang {n} idinagdag na project dahil may signed photos ang mga ito.",
+  "The upload is undone. {n} added projects have signed photos, so they are marked as withdrawn.": "Nabawi na ang upload. May signed photos ang {n} idinagdag na project, kaya minarkahan ang mga ito na binawi.",
+  "This project was withdrawn: the upload that added it was undone. It stays here only because signed photos refer to it, so do not rely on its details.": "Binawi ang project na ito dahil binawi ang upload na nagdagdag nito. Nandito pa lang ito dahil may signed photos na nakaturo rito, kaya huwag umasa sa mga detalye nito.",
+  "This project was withdrawn, so do not rely on its details.": "Binawi ang project na ito, kaya huwag umasa sa mga detalye nito.",
+  "Added, then withdrawn. It stays only because signed photos refer to it.": "Idinagdag, pero binawi. Nandito pa lang ito dahil may signed photos na nakaturo rito.",
   "New project": "Bagong project",
   "Changed details: {fields}": "Mga binagong detalye: {fields}",
   "Details of the new project": "Mga detalye ng bagong project",
@@ -1023,7 +1026,9 @@ function captureChecks(c) {
   if (c.is_mock_location) add(false, t("The phone reported a simulated GPS location."));
   if (c.capture_mode === "OFFLINE") add(false, t("Taken offline. The capture time is the phone's own claim."));
   else add(true, t("Taken online, within minutes of a server check."));
-  if (c.contract_id && c.claimed_latitude === null) {
+  if (c.project_withdrawn) {
+    add(false, t("This project was withdrawn, so do not rely on its details."));
+  } else if (c.contract_id && c.claimed_latitude === null) {
     add(false, t("This project has no usable location, so the photo's location could not be compared."));
   } else if (c.contract_id) {
     const values = { distance: metres(c.distance_m), area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) };
@@ -1090,8 +1095,8 @@ function details(capture, project) {
     parts.push(el("section", { className: "block source" },
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
       ...idNotes(capture).map((id) => el("div", { className: "note", textContent: id })),
-      ...(project ? [el("p", { textContent: t(consensusText(project)) })] : []),
-      ...sourceCredit(capture)));
+      ...(project && !capture.project_withdrawn ? [el("p", { textContent: t(consensusText(project)) })] : []),
+      ...(capture.project_withdrawn ? [] : sourceCredit(capture))));
   }
   return parts;
 }
@@ -1309,10 +1314,12 @@ function showProject(view) {
   $("back").href = left?.query ? `/projects?${left.query}` : "/projects";
   $("message").textContent = [...p.infra_types, place(p), p.region].filter(Boolean).join(", ");
   $("details").replaceChildren(
+    ...(p.withdrawn ? [el("ul", { className: "checks cautions" }, el("li", { className: "caution" },
+      t("This project was withdrawn: the upload that added it was undone. It stays here only because signed photos refer to it, so do not rely on its details.")))] : []),
     el("div", { className: "actions" }, check, copy),
     el("section", { className: "block" },
       el("h3", { textContent: t("Photo evidence") }),
-      el("p", { textContent: t(consensusText(p)) }),
+      ...(p.withdrawn ? [] : [el("p", { textContent: t(consensusText(p)) })]),
       ...(located(p) ? [el("p", { className: "note", textContent:
         `${t("Project area")}: ${t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) })}` })] : []),
       el("div", {}, ...captureList(view)),
@@ -1320,7 +1327,7 @@ function showProject(view) {
         el("summary", { textContent: t("How a project gets a status") }),
         el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
         el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") }))),
-    sourceFacts(p));
+    ...(p.withdrawn ? [] : [sourceFacts(p)])); // the source may never have listed it
   drawProject(p);
 }
 
@@ -1777,7 +1784,7 @@ const oldRecord = (change) => ({ ...change.new, ...Object.fromEntries(Object.ent
 function changeItem(c, isLog) {
   if (isLog) {
     return el("li", {}, el("a", { href: projectPath(c.contract_id) }, el("strong", {}, c.contract_id),
-      el("span", { className: "note" }, c.added ? t("New project")
+      el("span", { className: "note" }, c.withdrawn ? t("Added, then withdrawn. It stays only because signed photos refer to it.") : c.added ? t("New project")
         : t("Changed details: {fields}", { fields: c.fields.map(fieldName).join(", ") }))));
   }
   const cautions = [];
@@ -1822,9 +1829,9 @@ function reviewControls(u) {
   };
   if (u.state === "APPROVED") {
     return [el("div", { className: "actions" }, button("Undo this upload", () => {
-      if (confirm(t("Undo this upload? Changed projects go back to their old details, and added ones are removed unless they have signed photos."))) {
+      if (confirm(t("Undo this upload? Changed projects go back to their old details. Added ones are removed, or marked as withdrawn if they have signed photos."))) {
         act("undo", {}, ({ kept }) => kept.length
-          ? t("The upload is undone. {n} added projects stay because they have signed photos.", { n: number(kept.length) })
+          ? t("The upload is undone. {n} added projects have signed photos, so they are marked as withdrawn.", { n: number(kept.length) })
           : "The upload is undone.");
       }
     }))];

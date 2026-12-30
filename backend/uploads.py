@@ -106,7 +106,8 @@ def find_changes(current: list[dict], incoming: list[dict], captured: set[str]) 
         contract_changed = bool(old) and old["source_contract_id"] != new["source_contract_id"]
         flags = [name for name, applies in {
             "pin_moved": code in moved,
-            "has_photos": code in captured and (code in moved or area_changed or contract_changed),
+            # A new project has photos only if it was withdrawn before, and they would count again.
+            "has_photos": code in captured and (not old or code in moved or area_changed or contract_changed),
             "area_changed": area_changed,
             "contract_changed": contract_changed,
             # Looking up a contract ID that several projects share no longer finds one project.
@@ -247,6 +248,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             rows = store.get_changes(conn, upload_id, offset)
         return describe(upload) | {"changes": [
             {"contract_id": r["contract_id"], "name": r["new_values"]["name"], "added": r["old_values"] is None,
+             "withdrawn": r["withdrawn"],
              "flags": r["flags"], "related": r["related"], "new": r["new_values"],
              "fields": changed_fields(r["old_values"], r["new_values"])}
             for r in rows
@@ -301,7 +303,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             except dime.ExportError:
                 raise api_error(409, "id_conflict", "Another project now uses one of the old IDs, so this cannot be undone.")
             store.set_upload_state(conn, upload_id, "UNDONE", account["id"])
-            # Signed photos refer to these projects, so they stay.
+            # Signed photos refer to these projects, so they stay, but withdrawn.
             return describe(find(conn, upload_id)) | {"kept": kept}
 
     @router.get("/v1/upload-log")
@@ -320,7 +322,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
                 raise api_error(404, "upload_not_found", "No upload has this number.")
             rows = store.get_changes(conn, upload_id, offset)
         return describe(upload) | {"changes": [
-            {"contract_id": r["contract_id"], "added": r["old_values"] is None,
+            {"contract_id": r["contract_id"], "added": r["old_values"] is None, "withdrawn": r["withdrawn"],
              "fields": sorted(changed_fields(r["old_values"], r["new_values"]))}
             for r in rows
         ]}

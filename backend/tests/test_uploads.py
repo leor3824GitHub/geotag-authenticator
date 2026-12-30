@@ -359,7 +359,7 @@ def test_the_log_names_people_projects_and_fields_only(helper, boss, make_browse
     assert [u["id"] for u in listed] == [number, listed[1]["id"]]
     assert (listed[0]["uploaded_by"]["name"], listed[0]["reviewed_by"]["name"]) == ("Helper", "Maintainer")
     entry = visitor.get(f"/v1/upload-log/{number}").json()
-    assert entry["changes"] == [{"contract_id": "UP-1", "added": False, "fields": ["name"]}]
+    assert entry["changes"] == [{"contract_id": "UP-1", "added": False, "withdrawn": False, "fields": ["name"]}]
     for private in ("987654", "Sample Builder"):
         assert private not in json.dumps({k: v for k, v in entry.items() if k != "file_sha256"})
 
@@ -503,3 +503,61 @@ def test_values_that_do_not_read_back_the_same_are_not_applied(helper, boss, db)
 def test_invisible_characters_are_removed(helper):
     number = sent(helper, one(title="Synthetic\u202e daor\u200b"))
     assert helper.get(f"/v1/uploads/{number}").json()["changes"][0]["name"] == "Synthetic daor"
+
+
+# Withdrawn projects
+
+@pytest.fixture
+def withdrawn(helper, boss, submit):
+    """UP-1, added by an upload that was undone after someone sent a photo. Returns the photo's code."""
+    number = add(helper, boss, one())
+    taken = submit(contract_id="UP-1").json()["verification_code"]
+    assert act(boss, number, "undo").json()["kept"] == ["UP-1"]
+    return number, taken
+
+
+def test_a_withdrawn_project_is_in_no_list(withdrawn, client):
+    area = {"west": 120, "south": 15, "east": 122, "north": 16}
+    assert client.get("/v1/projects", params={"q": "uploaded"}).json()["total"] == 0
+    assert client.get("/v1/projects", params={"id": "UP-1"}).json()["total"] == 0
+    assert client.get("/v1/projects", params=area).json()["total"] == 0
+    assert client.get("/v1/projects").json()["total"] == 2
+    shown = client.get("/v1/project-map", params={**area, "zoom": 16}).json()
+    assert (shown["total"], shown["pins"]) == (0, [])
+    assert sum(r["count"] for r in client.get("/v1/project-filters").json()["regions"]) == 2
+
+
+def test_a_withdrawn_project_can_still_be_reached_from_its_photo(withdrawn, client):
+    capture = client.get(f"/v1/verify/{withdrawn[1]}").json()["capture"]
+    assert (capture["contract_id"], capture["project_withdrawn"], capture["claimed_latitude"]) == ("UP-1", True, None)
+    found = stored(client)
+    assert (found["withdrawn"], found["latitude"], found["consensus"]["status"]) == (True, None, None)
+    assert stored(client, "SAMPLE-0001")["withdrawn"] is False
+
+
+@pytest.mark.parametrize("either_id", ["UP-1", "C-UP-1"])
+def test_a_withdrawn_project_takes_no_new_photos(withdrawn, client, submit, either_id):
+    asked = client.post("/v1/captures/challenge", json={"device_id_hash": Device().id_hash, "contract_id": either_id})
+    assert code_of(asked) == (404, "project_not_found")
+    assert code_of(submit(contract_id=either_id, offline=True)) == (404, "project_not_found")
+
+
+def test_the_log_says_which_projects_were_withdrawn(withdrawn, client):
+    (change,) = client.get(f"/v1/upload-log/{withdrawn[0]}").json()["changes"]
+    assert change == {"contract_id": "UP-1", "added": True, "withdrawn": True, "fields": []}
+
+
+def test_a_later_upload_can_bring_a_project_back_after_review(withdrawn, helper, boss, client):
+    number = sent(helper, one(date="1/2/2026"))
+    (change,) = boss.get(f"/v1/uploads/{number}").json()["changes"]
+    assert (change["added"], change["flags"]) == (True, ["has_photos"])
+    assert act(boss, number, "approve").status_code == 200
+    assert (stored(client)["withdrawn"], stored(client)["latitude"]) == (False, 15.5)
+    assert client.get("/v1/projects", params={"q": "uploaded"}).json()["total"] == 1
+    assert act(boss, number, "undo").json()["kept"] == ["UP-1"]
+    assert stored(client)["withdrawn"] is True
+
+
+def test_a_withdrawn_project_frees_its_contract_id(withdrawn, helper):
+    changes = helper.get(f"/v1/uploads/{sent(helper, export([project('UP-2', 'Synthetic two')], [component('UP-2', 16.5, 121.0, contract='C-UP-1')]))}").json()["changes"]
+    assert changes[0]["flags"] == []
