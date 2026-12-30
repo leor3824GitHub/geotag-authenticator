@@ -1,6 +1,6 @@
 # Plan: contributing Project DIME data through the web page
 
-Status: all five steps are built. Not yet tried with real GitHub or Google accounts.
+Status: all five steps are built. Not yet tried with real GitHub or Google accounts. The hourly limit on sent files has no test yet.
 
 ## Goal
 
@@ -77,7 +77,7 @@ These are written in `backend/tools/import_dime.py`. They work from the command 
 | `POST /v1/uploads/{id}/undo` | Maintainers | Restores the old values |
 | `GET /v1/upload-log` | Everyone | Lists approved and undone uploads |
 
-- Limit upload size, unpacked size, row count and pending uploads per person. The server has no rate limiting yet, so add it for these routes.
+- Limit upload size, unpacked size, row count and pending uploads per person. Also limit how many files a person can send each hour, counting refused ones, because reading each file is costly.
 - Reject a file whose SHA-256 matches one already pending or approved.
 - Judge pins against the whole database, not only the upload. The check for pins crowded at an office misses them in a partial export.
 - Show uploaded text as text, never as HTML.

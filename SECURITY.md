@@ -31,7 +31,7 @@ Only the latest commit on `main` is supported. There are no releases yet.
 These are documented gaps, not secrets. Reports that only restate them are not needed, but ideas for closing them are welcome as ordinary issues:
 
 - Only `ATTESTATION_MODE=dev` exists. Real device attestation (Play Integrity, App Attest) is not built, so no capture can reach `PASS` attestation or count toward consensus yet.
-- There is no rate limiting.
+- Only uploads of project data are rate limited, per signed-in account. Every other route, including captures and photo checks, has no limit.
 - Offline captures carry only the device's claimed capture time, and are labelled as lower trust for that reason.
 - Perceptual hashing is weak against heavy cropping and perspective distortion, so printed or scanned copies may come back `UNLINKED_FORENSIC`.
 - GPS can be spoofed on rooted devices in ways the app cannot see. This is why consensus needs several devices across several days.

@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 import zipfile
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ MAX_UNPACKED_BYTES = 40 * 1024 * 1024  # an export of 9,000 projects unpacks to 
 MAX_ROWS = 30_000  # in each table
 MAX_PENDING = 3  # for each person
 MAX_PER_DAY = 10
+MAX_TRIES_PER_HOUR = 20  # for each person, including files that are refused
 KEEP_REJECTED_DAYS = 30
 
 log = logging.getLogger("uvicorn.error")
@@ -107,6 +109,8 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     router = APIRouter()
     own_page = Depends(same_origin(settings))
     reading = threading.Lock()  # one export at a time, because each takes seconds and much memory
+    tries: dict[int, list[float]] = {}  # recent times by account ID; kept in memory, so for one server process only
+    counting = threading.Lock()
     Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
     def signed_in(conn: Connection, request: Request) -> dict:
@@ -129,6 +133,19 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             raise api_error(429, "too_many_pending", f"You already have {MAX_PENDING} uploads waiting for review.")
         if today >= MAX_PER_DAY:
             raise api_error(429, "too_many_uploads", f"You can upload {MAX_PER_DAY} exports a day. Try again tomorrow.")
+
+    def count_try(account_id: int) -> None:
+        """Refused files are not stored, so the limits above miss them, but reading each one is costly."""
+        now = time.monotonic()
+        with counting:
+            for person_id, times in list(tries.items()):
+                tries[person_id] = [t for t in times if now - t < 3600]
+                if not tries[person_id]:
+                    del tries[person_id]
+            recent = tries.setdefault(account_id, [])
+            if len(recent) >= MAX_TRIES_PER_HOUR:
+                raise api_error(429, "too_many_tries", "You have sent many files this hour. Try again later.")
+            recent.append(now)
 
     def person(name: str | None, provider: str, is_username: bool) -> dict:
         return {"name": name, "provider": PROVIDERS[provider].label, "name_is_username": is_username}
@@ -161,7 +178,9 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     @router.post("/v1/uploads", status_code=201, dependencies=[own_page])
     def upload_export(request: Request, export: Annotated[UploadFile, File()]):
         with pool.connection() as conn:
-            check_limits(conn, signed_in(conn, request))
+            account = signed_in(conn, request)
+            check_limits(conn, account)
+        count_try(account["id"])
         data = export.file.read(MAX_FILE_BYTES + 1)
         if len(data) > MAX_FILE_BYTES:
             raise api_error(413, "export_too_large", f"The file is larger than {MAX_FILE_BYTES // 1024**2} MB.")
