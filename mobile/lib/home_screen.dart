@@ -1,32 +1,46 @@
 import 'dart:async';
 
+import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import 'api.dart';
 import 'capture_queue.dart';
 import 'capture_screen.dart';
 import 'device_trust.dart';
 import 'language.dart';
-import 'manifest.dart';
+import 'location.dart';
+import 'my_photos_screen.dart';
+import 'nearby_screen.dart';
+import 'project_choice.dart';
+import 'saved_projects.dart';
 
+/// Nearby and My photos, with the camera between them.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.api, required this.queue, required this.trust});
+  const HomeScreen({
+    super.key,
+    required this.api,
+    required this.queue,
+    required this.trust,
+    required this.saved,
+    required this.location,
+    this.tiles,
+  });
 
   final Api api;
   final CaptureQueue queue;
   final DeviceTrust trust;
+  final SavedProjects saved;
+  final LocationSource location;
+  final TileProvider? tiles;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _contract = TextEditingController();
   late final AppLifecycleListener _lifecycle;
   late final Timer _retry;
-  String? _contractError;
-  bool _opening = false;
+  bool _showPhotos = false;
 
   @override
   void initState() {
@@ -40,7 +54,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _lifecycle.dispose();
     _retry.cancel();
-    _contract.dispose();
     super.dispose();
   }
 
@@ -48,64 +61,23 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.queue.hasWaiting) unawaited(widget.queue.sendWaiting());
   }
 
-  Future<void> _takePhoto() async {
-    final contractId = _contract.text.trim();
-    if (contractId.isNotEmpty && !contractIdPattern.hasMatch(contractId)) {
-      setState(() => _contractError = 'Use only letters, numbers, dots, hyphens and underscores.');
-      return;
-    }
-    setState(() {
-      _contractError = null;
-      _opening = true;
-    });
-    List<Project>? matches; // null when offline: the server checks the ID when the capture is sent
-    try {
-      if (contractId.isNotEmpty) matches = await widget.api.findProjects(contractId);
-    } on RejectedException {
-      matches = const [];
-    } on UnavailableException {
-      matches = null;
-    }
-    if (!mounted) return;
-    setState(() {
-      _opening = false;
-      if (matches?.isEmpty ?? false) _contractError = 'No project has this contract ID. Check it, or leave it blank.';
-    });
-    if (_contractError != null) return;
-    final project = matches == null || matches.length == 1 ? matches?.single : await _chooseProject(matches);
-    if (!mounted || (matches != null && project == null)) return;
-    FocusScope.of(context).unfocus();
+  /// The camera is a screen of its own, so that the camera and GPS stop when it closes.
+  Future<void> _openCamera([CaptureTarget? target]) async {
+    final before = widget.queue.captures.length;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CaptureScreen(
           api: widget.api,
           queue: widget.queue,
           trust: widget.trust,
-          contractId: project?.code ?? (contractId.isEmpty ? null : contractId),
-          projectName: project?.name,
+          saved: widget.saved,
+          target: target,
         ),
       ),
     );
+    if (mounted && widget.queue.captures.length > before) setState(() => _showPhotos = true);
     _send();
   }
-
-  Future<Project?> _chooseProject(List<Project> projects) => showDialog<Project>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(context.t('This contract covers several projects. Choose the one you are at.')),
-      children: [
-        for (final project in projects)
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop(project),
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(project.name),
-              subtitle: Text(project.code),
-            ),
-          ),
-      ],
-    ),
-  );
 
   Future<void> _changeLanguage() async {
     try {
@@ -121,145 +93,56 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('GeoTag Capture'),
-        actions: [
-          Tooltip(
-            message: context.t('Change language'),
-            child: TextButton.icon(
-              onPressed: _changeLanguage,
-              icon: const Icon(Icons.language),
-
-               label: Text(context.isFilipino ? 'Filipino' : 'English'),
-            ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('GeoTag Capture'),
+      actions: [
+        Tooltip(
+          message: context.t('Change language'),
+          child: TextButton.icon(
+            onPressed: _changeLanguage,
+            icon: const Icon(Icons.language),
+            label: Text(context.isFilipino ? 'Filipino' : 'English'),
           ),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: IndexedStack(
+        index: _showPhotos ? 1 : 0,
+        children: [
+          NearbyScreen(
+            api: widget.api,
+            saved: widget.saved,
+            location: widget.location,
+            tiles: widget.tiles,
+            onTakePhoto: _openCamera,
+          ),
+          MyPhotosScreen(api: widget.api, queue: widget.queue, onSend: _send),
         ],
       ),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: widget.queue,
-          builder: (context, _) {
-            final captures = widget.queue.captures;
-            return ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(context.t('Photograph a public works project'), style: text.headlineSmall),
-                const SizedBox(height: 8),
-                Text(
-                  context.t(
-                    'Your phone signs the photo with its time and location, so that others can check it later. '
-                    'Anyone with the code can see where and when it was taken.',
-                  ),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _contract,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: context.t('Contract ID (optional)'),
-                    helperText: context.t('Printed on the project billboard'),
-                    errorText: _contractError == null ? null : context.t(_contractError!),
-                    errorMaxLines: 2,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _opening ? null : _takePhoto,
-                  icon: const Icon(Icons.photo_camera),
-                  label: Text(context.t('Open camera')),
-                ),
-                const SizedBox(height: 32),
-                Row(
-                  children: [
-                    Expanded(child: Text(context.t('Your captures'), style: text.titleLarge)),
-                    if (widget.queue.hasWaiting)
-                      TextButton(
-                        onPressed: widget.queue.isSending ? null : _send,
-                        child: Text(context.t(widget.queue.isSending ? 'Sending…' : 'Send now')),
-                      ),
-                  ],
-                ),
-                if (captures.isEmpty) 
-                  Text(context.t('Photos you take appear here with their verification codes.')),
-                for (final capture in captures) _CaptureTile(capture: capture, queue: widget.queue),
-                const SizedBox(height: 32),
-                Text(
-                  context.t(
-                    'An independent civic-tech tool. Not an official portal or audit determination of COA, DBM, DPWH, '
-                    'or any Philippine government agency.',
-                  ),
-                  style: text.bodySmall,
-                ),
-              ],
-            );
-          },
+    ),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: _showPhotos ? 2 : 0,
+      onDestinationSelected: (index) => index == 1 ? _openCamera() : setState(() => _showPhotos = index == 2),
+      destinations: [
+        NavigationDestination(icon: const Icon(Icons.map_outlined), label: context.t('Nearby')),
+        NavigationDestination(icon: const Icon(Icons.photo_camera), label: context.t('Camera')),
+        NavigationDestination(
+          icon: ListenableBuilder(
+            listenable: widget.queue,
+            builder: (context, _) {
+              final unfinished = widget.queue.captures.where((c) => c.state != CaptureState.sent).length;
+              return Badge(
+                isLabelVisible: unfinished > 0,
+                label: Text('$unfinished'),
+                child: const Icon(Icons.photo_library_outlined),
+              );
+            },
+          ),
+          label: context.t('My photos'),
         ),
-      ),
-    );
-  }
-}
-
-class _CaptureTile extends StatelessWidget {
-  const _CaptureTile({required this.capture, required this.queue});
-
-  final QueuedCapture capture;
-  final CaptureQueue queue;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, title, detail) = switch (capture.state) {
-      CaptureState.waiting => (Icons.schedule, context.t('Waiting to send'), null),
-      CaptureState.sent => (Icons.check_circle_outline, capture.receipt!.code, null),
-      CaptureState.rejected => (Icons.error_outline, context.t('Not accepted'), capture.error),
-    };
-    final local = capture.capturedAt.toLocal();
-    final when = '${MaterialLocalizations.of(context).formatMediumDate(local)}, '
-        '${TimeOfDay.fromDateTime(local).format(context)}';
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text([
-        capture.contractId ?? context.t('No contract ID'),
-        when,
-        if (capture.isOffline) context.t('Offline capture: lower trust, does not count toward public status'),
-        if (capture.receipt?.duplicate ?? false) context.t('Resembles an earlier photo'),
-        if (detail != null) context.t(detail),
-      ].join('\n')),
-      trailing: capture.state == CaptureState.waiting
-          ? null
-          : IconButton(
-              tooltip: context.t('Remove from this phone'),
-              icon: const Icon(Icons.close),
-              onPressed: () => queue.remove(capture),
-            ),
-      onTap: capture.state == CaptureState.sent ? () => _showCode(context, capture.receipt!) : null,
-    );
-  }
-
-  Future<void> _showCode(BuildContext context, Receipt receipt) => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(receipt.code),
-      content: SizedBox(
-        width: 240,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            QrImageView(
-              data: receipt.url,
-              size: 220,
-              semanticsLabel: context.t('QR code for {code}', {'code': receipt.code}),
-            ),
-            const SizedBox(height: 8),
-            SelectableText(receipt.url, textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t('Close')))],
+      ],
     ),
   );
 }

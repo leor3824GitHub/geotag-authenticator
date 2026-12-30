@@ -149,9 +149,11 @@ class Filters:
 
 def search_projects(
     conn: Connection, filters: Filters, either_id: str | None, lat: float | None, lon: float | None,
-    limit: int, offset: int,
+    area: tuple[float, float, float, float] | None, limit: int, offset: int,
 ) -> dict:
-    """Projects that pass the filters, and with the ID if given. Nearest first when a location is given, or by name.
+    """Projects that pass the filters, and with the ID or in the area (west, south, east, north) if given.
+
+    Nearest first when a location is given, or by name.
 
     Projects without a location come last when sorting by distance.
     """
@@ -160,6 +162,9 @@ def search_projects(
     matches = f"FROM projects p WHERE {where}"
     if either_id is not None:
         matches += f" AND {HAS_ID}"
+    if area is not None:
+        matches += " AND location::geometry && ST_MakeEnvelope(%(west)s, %(south)s, %(east)s, %(north)s, 4326)"
+        params |= dict(zip(("west", "south", "east", "north"), area))
     total = conn.execute(f"SELECT count(*) AS total {matches}", params).fetchone()["total"]
     projects = conn.execute(
         f"""
@@ -351,6 +356,24 @@ def find_exact(conn: Connection, image_sha256: str) -> dict | None:
 
 def get_capture(conn: Connection, code: str) -> dict | None:
     return conn.execute(CAPTURE_SELECT + " WHERE c.verification_code = %s", (code,)).fetchone()
+
+
+def list_captures(conn: Connection, contract_id: str, tz: str, limit: int, offset: int) -> dict:
+    """A project's captures, newest first. Leaves out times, positions and anything that links one device's captures."""
+    total = conn.execute("SELECT count(*) AS n FROM captures WHERE contract_id = %s", (contract_id,)).fetchone()["n"]
+    captures = conn.execute(
+        """
+        SELECT c.verification_code, (c.captured_at AT TIME ZONE %(tz)s)::date AS captured_on, c.capture_mode,
+               c.attestation_status, c.is_mock_location, c.duplicate_of IS NOT NULL AS is_duplicate,
+               ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
+        FROM captures c JOIN projects p USING (contract_id)
+        WHERE c.contract_id = %(contract_id)s
+        ORDER BY captured_on DESC, c.verification_code  -- not by time, which the order would reveal
+        LIMIT %(limit)s OFFSET %(offset)s
+        """,
+        {"contract_id": contract_id, "tz": tz, "limit": limit, "offset": offset},
+    ).fetchall()
+    return {"total": total, "captures": captures}
 
 
 def get_capture_by_manifest(conn: Connection, manifest_sha256: str) -> dict | None:

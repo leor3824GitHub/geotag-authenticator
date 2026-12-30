@@ -19,6 +19,7 @@ class QueuedCapture {
     required this.publicKey,
     this.state = CaptureState.waiting,
     this.error,
+    this.errorCode,
     this.receipt,
   });
 
@@ -29,6 +30,7 @@ class QueuedCapture {
     publicKey: json['public_key'] as String,
     state: CaptureState.values.byName(json['state'] as String),
     error: json['error'] as String?,
+    errorCode: json['error_code'] as String?,
     receipt: json['receipt'] == null ? null : Receipt.fromJson(json['receipt'] as Map<String, dynamic>),
   );
 
@@ -40,9 +42,12 @@ class QueuedCapture {
   String publicKey;
   CaptureState state;
   String? error;
+  String? errorCode;
   Receipt? receipt;
 
   Map<String, dynamic> get fields => jsonDecode(manifest) as Map<String, dynamic>;
+  /// Refused because the contract ID stands for several projects, so choosing one can still fix it.
+  bool get needsProject => state == CaptureState.rejected && errorCode == 'project_ambiguous';
   bool get isOffline => fields['nonce'] == null;
   String? get contractId => fields['contract_id'] as String?;
   DateTime get capturedAt => DateTime.parse(fields['captured_at'] as String);
@@ -54,6 +59,7 @@ class QueuedCapture {
     'public_key': publicKey,
     'state': state.name,
     'error': error,
+    'error_code': errorCode,
     'receipt': receipt?.toJson(),
   };
 }
@@ -116,6 +122,19 @@ class CaptureQueue extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sign a capture again for one project of its contract, and queue it. Everything else stays as it was.
+  /// This is safe because the server refused the capture and stored nothing.
+  Future<void> chooseProject(QueuedCapture capture, String projectCode) async {
+    if (!capture.needsProject) throw StateError('This capture does not need a project.');
+    await _sign(capture, {...capture.fields, 'contract_id': projectCode});
+    capture
+      ..state = CaptureState.waiting
+      ..error = null
+      ..errorCode = null;
+    await _save(capture);
+    notifyListeners();
+  }
+
   Future<void> _sendAll() async {
     // Reads the list each time, so captures added during a run are sent too.
     final tried = <String>{};
@@ -144,7 +163,8 @@ class CaptureQueue extends ChangeNotifier {
       }
       capture
         ..state = CaptureState.rejected
-        ..error = e.message;
+        ..error = e.message
+        ..errorCode = e.code;
     }
     await _save(capture);
     if (capture.state == CaptureState.sent) await _deletePhoto(capture);

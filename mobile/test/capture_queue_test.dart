@@ -131,6 +131,46 @@ void main() {
     expect(Directory('${directory.path}/queue').listSync(), isEmpty);
   });
 
+  test('signs a refused capture again for the chosen project, changing nothing else', () async {
+    final capture = await addCapture();
+    respond = () => refused(409, 'project_ambiguous');
+    await queue.sendWaiting();
+    expect(capture.needsProject, isTrue);
+    final before = capture.fields;
+
+    queue = newQueue(); // the choice can wait until the app is opened again
+    await queue.load();
+    final again = queue.captures.single;
+    expect(again.needsProject, isTrue);
+    await queue.chooseProject(again, 'P-2');
+    expect(again.fields, {...before, 'contract_id': 'P-2'});
+    expect(utf8.decode(base64Decode(again.signature)), 'signed:${again.manifest}');
+    expect(queue.photoOf(again).readAsBytesSync(), [9, 8, 7]);
+
+    respond = accepted;
+    await queue.sendWaiting();
+    expect(again.state, CaptureState.sent);
+    expect(() => queue.chooseProject(again, 'P-1'), throwsStateError);
+  });
+
+  test('a chosen project whose nonce has expired is sent as offline', () async {
+    final capture = await addCapture();
+    respond = () => refused(409, 'project_ambiguous');
+    await queue.sendWaiting();
+    await queue.chooseProject(capture, 'P-2');
+    respond = () => bodies.length == 2 ? refused(409, 'nonce_invalid') : accepted();
+    await queue.sendWaiting();
+    expect((capture.state, capture.isOffline, capture.contractId), (CaptureState.sent, true, 'P-2'));
+  });
+
+  test('other refusals do not offer a project', () async {
+    final capture = await addCapture();
+    respond = () => refused(404, 'project_not_found');
+    await queue.sendWaiting();
+    expect(capture.needsProject, isFalse);
+    expect(() => queue.chooseProject(capture, 'P-2'), throwsStateError);
+  });
+
   test('does not send twice when asked twice, and will not remove a waiting capture', () async {
     final capture = await addCapture();
     expect(() => queue.remove(capture), throwsStateError);

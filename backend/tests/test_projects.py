@@ -1,5 +1,5 @@
 import pytest
-from conftest import Device
+from conftest import Device, make_photo
 
 FLOOD, ROAD = "SAMPLE-0001", "SAMPLE-0002"
 FLOOD_CONTRACT = "26XX0001"
@@ -154,3 +154,46 @@ def test_captures_without_a_pin_are_stored_but_never_count(client, submit, db, r
     assert (project["capture_count"], project["consensus"]["status"]) == (3, None)
     capture = submit(contract_id=FLOOD).json()["capture"]
     assert (capture["within_geofence"], capture["distance_m"], capture["claimed_latitude"]) == (None, None, None)
+
+
+# A project's captures
+
+def captures_of(client, contract_id="SAMPLE-0001", **params):
+    response = client.get(f"/v1/projects/{contract_id}/captures", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_captures_show_the_day_and_cautions_only(client, submit, db):
+    code = submit(report="no_project").json()["verification_code"]
+    db.execute("UPDATE captures SET captured_at = '2026-01-05 16:30+00'")  # already the 6th in Manila
+    assert captures_of(client) == {"total": 1, "captures": [{
+        "verification_code": code, "captured_on": "2026-01-06", "capture_mode": "ONLINE",
+        "attestation_status": "PASS", "is_mock_location": False, "is_duplicate": False, "within_geofence": True,
+    }]}
+
+
+def test_captures_carry_each_caution(client, submit, attestor):
+    photo = make_photo(7)
+    submit(photo=photo)
+    attestor.status = "UNAVAILABLE"
+    code = submit(photo=photo, offline=True, is_mock_location=True, lat_e7=146_000_000).json()["verification_code"]
+    capture = next(c for c in captures_of(client)["captures"] if c["verification_code"] == code)
+    assert (capture["capture_mode"], capture["attestation_status"]) == ("OFFLINE", "UNAVAILABLE")
+    assert (capture["is_mock_location"], capture["is_duplicate"], capture["within_geofence"]) == (True, True, False)
+
+
+def test_capture_pages_are_newest_first_and_do_not_overlap(client, submit, db):
+    codes = [submit().json()["verification_code"] for _ in range(5)]
+    for i, code in enumerate(codes):  # days 1, 1, 2, 2, 3
+        db.execute("UPDATE captures SET captured_at = %s WHERE verification_code = %s", (f"2026-01-0{i // 2 + 1} 04:00+00", code))
+    listed = [c for offset in (0, 2, 4) for c in captures_of(client, limit=2, offset=offset)["captures"]]
+    assert sorted(c["verification_code"] for c in listed) == sorted(codes)
+    assert [c["captured_on"][-1] for c in listed] == list("32211")
+
+
+def test_captures_of_other_projects_and_unknown_projects(client, submit):
+    submit()
+    assert captures_of(client, "SAMPLE-0002") == {"total": 0, "captures": []}
+    response = client.get("/v1/projects/NOPE/captures")
+    assert (response.status_code, response.json()["detail"]["code"]) == (404, "project_not_found")

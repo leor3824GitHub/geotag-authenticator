@@ -42,6 +42,7 @@
   h2 { font-size: 1.6rem; }
   h3 { font-size: 1rem; margin: 1.5rem 0 .35rem; }
   p { margin: .6rem 0; }
+  p:empty { margin: 0; }
   a { color: var(--record); }
   :focus-visible { outline: 3px solid var(--record); outline-offset: 2px; }
   h1:focus, h2:focus { outline: none; }
@@ -60,7 +61,7 @@
   form { margin-top: 1.25rem; }
   form label { display: block; font-weight: 600; margin-bottom: .3rem; }
   .row { display: flex; gap: .5rem; }
-  .row input {
+  .row input, select {
     flex: 1; min-width: 0; padding: .55rem .7rem; font: 1.1rem var(--sign); letter-spacing: .04em;
     color: inherit; border: 1px solid var(--muted); border-radius: 4px;
   }
@@ -71,7 +72,18 @@
   button:hover { background: #1e4c56; }
   button.quiet { color: var(--ink); background: none; border: 1px solid var(--muted); }
   button.quiet:hover { background: var(--concrete); }
+  button.link { padding: .2rem 0; font-size: inherit; color: var(--record); background: none; text-decoration: underline; }
   button[aria-pressed="true"], button[aria-pressed="true"]:hover { color: #fff; background: var(--record); border-color: var(--record); }
+
+  select { width: 100%; padding: .45rem .5rem; font: inherit; letter-spacing: 0; background: var(--paper); }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .75rem; margin-top: 1rem; }
+  .choices > div { min-width: 0; }
+  .choices label { margin-bottom: .15rem; font-size: .9rem; }
+  #filters .actions { margin: 1rem 0 0; }
+  #toggle, #pull { display: none; }
+  #count:focus { outline: none; }
+  #count { color: var(--ink); font-weight: 600; }
+  #list[aria-busy="true"] { opacity: .55; }
 
   #found ul { list-style: none; margin: .5rem 0 0; padding: 0; }
   #found li { border-top: 1px solid #b9c5c6; }
@@ -84,6 +96,12 @@
   @media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
 
   #result { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 4px solid var(--ink); }
+  .block { margin-top: 1.25rem; padding: 1rem 1.1rem; border: 1px solid #b9c5c6; border-radius: 6px; }
+  .block > h3 { margin-top: 0; font: 700 1.25rem/1.2 var(--sign); }
+  .block.source { background: #f3f6f5; }
+  .captures { list-style: none; margin: .75rem 0; padding: 0; }
+  .captures > li { padding: .6rem 0; border-top: 1px solid #b9c5c6; }
+  .captures .checks { margin: .25rem 0 0; font-size: .9rem; }
   .browsing #result { margin-top: 0; padding-top: 0; border: 0; }
   #preview { display: block; max-width: 100%; max-height: 11rem; margin-bottom: 1rem; border-radius: 4px; }
   .status { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; }
@@ -104,15 +122,75 @@
   .pin.record { background: var(--record); }
   .pin.photo { background: var(--photo); border-radius: 50%; }
 
+  /* Found projects. A filled square with a round badge has signed photos; a hollow one has none. */
+  .site {
+    position: relative; display: grid; place-items: center; width: 24px; height: 24px;
+    font: 700 .8rem/1 var(--sign); color: var(--ink); background: #fff;
+    border: 4px solid var(--record); box-shadow: 0 0 0 1px #fff;
+  }
+  .site.photos { color: #fff; background: var(--record); }
+  .site.photos::after {
+    content: ""; position: absolute; top: -10px; right: -10px; width: 13px; height: 13px;
+    background: var(--photo); border: 2px solid #fff; border-radius: 50%;
+  }
+  .cluster {
+    display: grid; place-items: center; font: 700 .95rem/1 var(--sign); color: #fff; background: var(--ink);
+    border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink);
+  }
+  .here { list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+  .here li + li { margin-top: .6rem; }
+  .here a { display: block; font-weight: 600; }
+  .here .note { display: block; }
+  .legend { padding: .5rem .7rem; font-size: .85rem; color: var(--ink); background: #fff; border-radius: 4px; }
+  .legend div { display: flex; align-items: center; gap: .7rem; padding: .15rem 0; }
+  .legend i { flex: none; font-style: normal; transform: scale(.75); }
+  .legend .cluster { width: 24px; height: 24px; }
+  .legend summary { padding: 0; }
+  .site-name { width: max-content; max-width: 16rem; white-space: normal; }
+  .legend p:not(:empty) { margin: .3rem 0 0; color: var(--caution); }
+  body:not(.finding) .legend, body:not(.finding) #searcharea { display: none; }
+
   @media (max-width: 52rem) {
     body { display: flex; flex-direction: column; }
     nav { padding: .25rem 1.1rem 0; gap: 1.1rem; }
     .panel { padding: 1.25rem 1.1rem 2rem; }
     #map { position: relative; height: 60vh; flex: none; }
-    /* When looking for a project, the map comes first. */
+    /* A project's map comes before its details. */
     body.browsing #map { height: 36vh; }
     body.browsing .panel { order: 1; }
     body:not(.located) #map { display: none; }
+
+    /* Finding a project: the search on top, then the map, and a list to pull up over it. */
+    .finding #toggle { display: block; flex: none; }
+    .finding #filters:not(.open) { display: none; }
+    .finding.located { --peek: 6.2rem; height: 100vh; height: 100dvh; overflow: hidden; }
+    .finding.located .panel { display: contents; }
+    .finding.located #projects { padding: .6rem 1.1rem; max-height: 65%; overflow-y: auto; }
+    .finding.located #projects h1, .finding.located [for="q"] {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    .finding.located #search { margin: 0; }
+    .finding.located #map { flex: 1; height: auto; min-height: 0; margin-bottom: var(--peek); }
+    .finding.located #sheet {
+      position: fixed; z-index: 2; inset: auto 0 0; height: var(--peek); padding: 0 1.1rem 1rem; overflow: hidden;
+      background: var(--paper); border-top: 1px solid var(--muted); border-radius: 12px 12px 0 0;
+      box-shadow: 0 -2px 12px rgb(18 52 59 / .2);
+    }
+    .finding.located #sheet.open { height: 72vh; height: 72dvh; overflow-y: auto; }
+    .finding.located #pull {
+      display: block; position: sticky; top: 0; z-index: 1; width: 100%; min-height: 2.75rem; padding: .9rem 0 .3rem;
+      color: var(--record); background: var(--paper); border-radius: 0; touch-action: none;
+    }
+    #pull::before {
+      content: ""; position: absolute; top: .4rem; left: calc(50% - 1.25rem); width: 2.5rem; height: .25rem;
+      background: var(--muted); border-radius: 1rem;
+    }
+    .finding.located #count { margin: .2rem 0; }
+    /* Out of sight below the fold, so also out of reach of the keyboard. */
+    .finding.located #sheet:not(.open):not(.dragged) :is(#found > :not(#count), footer) { visibility: hidden; }
+  }
+  @media (max-width: 52rem) and (prefers-reduced-motion: no-preference) {
+    .finding.located #sheet:not(.dragged) { transition: height .2s ease-out; }
   }
 </style>
 </head>
@@ -145,21 +223,40 @@
 
   <section id="projects" hidden>
     <h1 tabindex="-1" data-t>Find a project</h1>
-    <p data-t>These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.</p>
     <form id="search" role="search">
       <label for="q" data-t>Project name, agency or contract ID</label>
       <div class="row">
         <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false">
-        <button type="button" class="quiet" id="near" aria-pressed="false" data-t>Near me</button>
+        <button type="button" class="quiet" id="toggle" aria-expanded="false" aria-controls="filters"></button>
       </div>
-      <p class="note" data-t>Near me sends your location rounded to about 1 km, only to sort this list.</p>
+      <div id="filters">
+        <div class="choices">
+          <div><label for="region" data-t>Region</label><select id="region"></select></div>
+          <div><label for="province" data-t>Province</label><select id="province"></select></div>
+          <div hidden><label for="city" data-t>City or town</label><select id="city"></select></div>
+          <div><label for="infra_type" data-t>Project type</label><select id="infra_type"></select></div>
+          <div><label for="contract_status" data-t>Contract status</label><select id="contract_status"></select></div>
+          <div><label for="has_photos" data-t>Signed photos</label><select id="has_photos"></select></div>
+          <div><label for="located" data-t>Recorded location</label><select id="located"></select></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="quiet" id="near" aria-pressed="false" data-t>Near me</button>
+          <button type="button" class="quiet" id="clear" data-t hidden>Clear filters</button>
+        </div>
+        <p class="note" data-t>Near me sends your location rounded to about 1 km, to sort the list and move the map. The map images come from OpenStreetMap, which can tell roughly which area you are viewing.</p>
+      </div>
     </form>
   </section>
 
+  <div id="sheet">
+  <button type="button" id="pull" aria-expanded="false" aria-controls="found"></button>
   <p id="busy" role="status"></p>
   <section id="found" hidden aria-label="Projects" data-t="aria-label">
-    <p class="note" id="count" role="status"></p>
+    <p id="count" role="status" tabindex="-1"></p>
+    <div id="notes"></div>
+    <p class="note" data-t>These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.</p>
     <ul id="list"></ul>
+    <div class="actions" id="more"></div>
   </section>
   <section id="result" hidden aria-labelledby="headline">
     <img id="preview" alt="The photo you checked" data-t="alt" hidden>
@@ -173,6 +270,7 @@
     This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH,
     or any Philippine government agency. Results describe technical checks, not legal findings.
   </footer>
+  </div>
 </main>
 <div id="map" role="region" aria-label="Map of project and photo locations" data-t="aria-label"></div>
 
@@ -200,7 +298,6 @@ const FIL = {
   "These records are copied from public sources and may be wrong or out of date. A listing does not show that the work was done.": "Kinopya ang mga record na ito mula sa public sources, at puwedeng may mali o luma na. Kahit nasa listahan ang project, hindi ibig sabihin na nagawa na ito.",
   "Project name, agency or contract ID": "Pangalan ng project, ahensya o contract ID",
   "Near me": "Malapit sa akin",
-  "Near me sends your location rounded to about 1 km, only to sort this list.": "Kapag pinindot ang Malapit sa akin, ipapadala ang location mo na naka-round sa mga 1 km, para lang maayos ang listahang ito.",
   "Projects": "Mga project",
   "The photo you checked": "Ang photo na chineck mo",
   "This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH, or any Philippine government agency. Results describe technical checks, not legal findings.": "Independent na civic-tech tool ito. Hindi ito opisyal na portal o audit determination ng COA, DBM, DPWH o alinmang ahensya ng gobyerno ng Pilipinas. Technical checks ang inilalarawan ng mga resulta, hindi legal na findings.",
@@ -230,20 +327,19 @@ const FIL = {
   "Taken online, within minutes of a server check.": "Kinunan habang online, ilang minuto lang mula sa server check.",
   "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy).": "{distance} ang layo sa naka-record na location ng project, ayon sa phone ({area} na project area at {accuracy} na GPS accuracy).",
   "Reported {distance} from the project's recorded location, outside the {area} project area plus {accuracy} GPS accuracy.": "{distance} ang layo sa naka-record na location ng project, ayon sa phone. Labas ito sa {area} na project area at {accuracy} na GPS accuracy.",
-  "This project has no recorded location, so the photo's location could not be compared.": "Walang naka-record na location ang project na ito, kaya hindi maikumpara ang location ng photo.",
-  "No public status: this project has no recorded location, so photos cannot be compared with it.": "Walang public status: walang naka-record na location ang project na ito, kaya hindi maikumpara rito ang mga photo.",
-  "No recorded location": "Walang naka-record na location",
+  "This project has no usable location, so the photo's location could not be compared.": "Walang magagamit na location ang project na ito, kaya hindi maikumpara ang location ng photo.",
+  "No public status: this project has no usable location, so photos cannot be compared with it.": "Walang public status: walang magagamit na location ang project na ito, kaya hindi maikumpara rito ang mga photo.",
+  "Location doubtful": "Kaduda-duda ang location",
+  "No usable location": "Walang magagamit na location",
+  "The source's coordinates do not seem to match where the project is, so they are not used.": "Mukhang hindi tugma ang coordinates sa source sa kinaroroonan ng project, kaya hindi ginamit ang mga ito.",
+  "This location comes from coordinates in the project's title.": "Galing ang location na ito sa coordinates na nasa pangalan ng project.",
   "The source gives no coordinates for this project.": "Walang coordinates ang project na ito sa source.",
   "The source's coordinates are outside the Philippines, so they are not used.": "Nasa labas ng Pilipinas ang coordinates sa source, kaya hindi ginamit ang mga ito.",
   "The parts of this project are too far apart for one location.": "Masyadong magkakalayo ang mga bahagi ng project na ito para sa iisang location.",
   "Only some parts of this project have coordinates in the source.": "Ilang bahagi lang ng project na ito ang may coordinates sa source.",
   "From the source record": "Mula sa source record",
-  "Type": "Uri",
-  "Place": "Lugar",
   "Contract status": "Status ng contract",
   "{status} (as of {date})": "{status} (noong {date})",
-  "Contract cost": "Halaga ng contract",
-  "{amount} (whole contract)": "{amount} (buong contract)",
   "Target dates": "Target na petsa",
   "Actual dates": "Aktuwal na petsa",
   "{start} to {end}": "{start} hanggang {end}",
@@ -266,7 +362,6 @@ const FIL = {
   "{n} project": "{n} project",
   "{n} projects": "{n} projects",
   "nearest first": "pinakamalapit muna",
-  "Showing the first {n}. Add a word to narrow the list.": "Unang {n} lang ang nakikita. Magdagdag ng salita para umikli ang listahan.",
   "{n} signed photo": "{n} signed photo",
   "{n} signed photos": "{n} signed photos",
   "{distance} away": "{distance} ang layo",
@@ -303,6 +398,45 @@ const FIL = {
   "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
   "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
   "No matching signed capture was found. This does not mean that the photo is false.": "Walang nahanap na katugmang signed capture. Hindi ibig sabihin nito na hindi totoo ang photo.",
+  "Near me sends your location rounded to about 1 km, to sort the list and move the map. The map images come from OpenStreetMap, which can tell roughly which area you are viewing.": "Kapag pinindot ang Malapit sa akin, ipapadala ang location mo na naka-round sa mga 1 km, para maayos ang listahan at mailipat ang mapa. Galing sa OpenStreetMap ang mga larawan ng mapa, kaya malalaman nito kung anong lugar, humigit-kumulang, ang tinitingnan mo.",
+  "Region": "Rehiyon",
+  "Province": "Probinsya",
+  "City or town": "Lungsod o bayan",
+  "Project type": "Uri ng project",
+  "Recorded location": "Naka-record na location",
+  "Clear filters": "Alisin ang mga filter",
+  "Filters": "Mga filter",
+  "All": "Lahat",
+  "Not stated": "Hindi nakasaad",
+  "Has signed photos": "May signed photos",
+  "No signed photos yet": "Wala pang signed photos",
+  "On the map": "Nasa mapa",
+  "Show list": "Ipakita ang listahan",
+  "Show map": "Ipakita ang mapa",
+  "Loading the projects…": "Nilo-load ang mga project…",
+  "Showing {n}": "{n} ang nakikita",
+  "Show more": "Magpakita pa",
+  "Try again": "Subukan ulit",
+  "{n} of these has no usable location, so it is not on the map.": "{n} sa mga ito ang walang magagamit na location, kaya wala ito sa mapa.",
+  "{n} of these have no usable location, so they are not on the map.": "{n} sa mga ito ang walang magagamit na location, kaya wala ang mga ito sa mapa.",
+  "Show only those": "Ang mga iyon lang ang ipakita",
+  "Only projects in or near the area you chose on the map.": "Mga project lang na nasa o malapit sa lugar na pinili mo sa mapa.",
+  "Search everywhere": "Maghanap sa lahat ng lugar",
+  "What the markers mean": "Ibig sabihin ng mga marka",
+  "Search projects": "Maghanap ng project",
+  "Search this area": "Maghanap sa lugar na ito",
+  "Several projects: select to zoom in": "Ilang project: pindutin para palakihin",
+  "The projects on the map could not be updated.": "Hindi na-update ang mga project sa mapa.",
+  "{n} projects at this point": "{n} projects sa puntong ito",
+  "Close": "Isara",
+  "Photo evidence": "Ebidensya mula sa photos",
+  "No one has submitted a signed photo of this project yet.": "Wala pang nagpapadala ng signed photo ng project na ito.",
+  "The signed photos could not be loaded. Try again later.": "Hindi na-load ang signed photos. Subukan ulit mamaya.",
+  "Photos are checked and then discarded, so none are shown here. Open a code for its details.": "Chine-check ang mga photo at hindi itinatago, kaya walang makikita rito. Buksan ang code para sa mga detalye nito.",
+  "Reported outside the project area.": "Nasa labas ng project area ang location na ibinigay ng phone.",
+  "Closely resembles an earlier capture.": "Kahawig na kahawig ng mas naunang capture.",
+  "From {source}": "Mula sa {source}",
+  "Cost of the whole contract": "Halaga ng buong contract",
   "Image file is too large.": "Masyadong malaki ang image file.",
   "Image has too many pixels.": "Masyadong malaki ang sukat ng image (sobra sa pixels).",
   "File is not a readable JPEG, PNG or WebP image.": "Hindi mabasa ang file bilang JPEG, PNG o WebP na image."
@@ -347,15 +481,20 @@ const idNotes = (p) => [p.source_contract_id && t("Contract ID {id}", { id: p.so
 const LOCATION_NOTES = {
   no_coordinates: "The source gives no coordinates for this project.",
   outside_country: "The source's coordinates are outside the Philippines, so they are not used.",
+  doubtful: "The source's coordinates do not seem to match where the project is, so they are not used.",
+  from_title: "This location comes from coordinates in the project's title.",
   spread_out: "The parts of this project are too far apart for one location.",
   partial: "Only some parts of this project have coordinates in the source.",
 };
 const located = (project) => project.latitude !== null;
+const noLocation = (project) => t(project.location_note === "doubtful" ? "Location doubtful" : "No usable location");
 const consensusText = (project) => !located(project)
-  ? "No public status: this project has no recorded location, so photos cannot be compared with it."
+  ? "No public status: this project has no usable location, so photos cannot be compared with it."
   : CONSENSUS[project.consensus.status]
   ?? "No public status yet: there are not enough eligible captures.";
-const count = (n, one, many) => t(n === 1 ? one : many, { n });
+const number = (n) => n.toLocaleString("en-PH");
+const count = (n, one, many) => t(n === 1 ? one : many, { n: number(n) });
+const place = (p) => p.cities.length ? p.cities.join("; ") : p.district || p.province;
 const day = (iso) => new Date(`${iso}T12:00:00+08:00`).toLocaleDateString(`${language}-PH`, {
   timeZone: "Asia/Manila", dateStyle: "medium",
 });
@@ -375,14 +514,58 @@ function sourceCredit({ source_url: url, source_name: name, source_retrieved: re
 
 /* Map. The page still works as text if Leaflet cannot load. */
 let map, layers;
+let quiet = false; // while the page moves the map itself, rather than the visitor
+function quietly(move) {
+  quiet = true;
+  try { move(); } finally { quiet = false; }
+}
 if (window.L) {
-  map = L.map("map").fitBounds(PHILIPPINES);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  map = L.map("map", { minZoom: 4, ...(still && { zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, inertia: false }) })
+    .fitBounds(PHILIPPINES);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
   layers = L.featureGroup().addTo(map);
   for (const button of document.querySelectorAll(".leaflet-control-zoom a")) button.dataset.t = "title aria-label";
+
+  const control = (position, node) => {
+    L.DomEvent.disableClickPropagation(node);
+    const added = L.control({ position });
+    added.onAdd = () => node;
+    added.addTo(map);
+  };
+  const searchArea = el("button", { type: "button", id: "searcharea", hidden: true, textContent: "Search this area" });
+  searchArea.dataset.t = "";
+  searchArea.addEventListener("click", () => {
+    area = mapArea();
+    search({ fit: false });
+    $("count").focus({ preventScroll: true });
+  });
+  control("topright", searchArea);
+  const row = (className, text) => {
+    const label = el("span", { textContent: text });
+    label.dataset.t = "";
+    return el("div", {}, el("i", { className, ariaHidden: "true" }), label);
+  };
+  const summary = el("summary", { textContent: "What the markers mean" });
+  summary.dataset.t = "";
+  control("bottomleft", el("div", { className: "legend" },
+    el("details", { open: !matchMedia("(max-width: 52rem)").matches }, summary,
+      row("site photos", "Has signed photos"),
+      row("site", "No signed photos yet"),
+      row("cluster", "Several projects: select to zoom in")),
+    el("p", { id: "mapnote", role: "status" })));
+
+  map.on("moveend", () => {
+    if ($("projects").hidden) return;
+    if (!quiet) searchArea.hidden = false;
+    loadMap();
+  });
+  map.on("popupopen", ({ popup }) =>
+    popup.getElement().querySelector(".leaflet-popup-close-button").setAttribute("aria-label", t("Close")));
+  new ResizeObserver(() => quietly(() => map.invalidateSize())).observe($("map"));
 }
 
 // Returns whether there is a map to draw on.
@@ -390,27 +573,72 @@ function clearMap(located) {
   document.body.classList.toggle("located", Boolean(map && located));
   if (!map) return false;
   layers.clearLayers();
+  map.closePopup();
   map.invalidateSize();
   if (!located) map.fitBounds(PHILIPPINES);
   return located;
 }
 
-const pin = (at, kind, label, direction, permanent = true) =>
-  L.marker(at, { keyboard: false, icon: L.divIcon({ className: `pin ${kind}`, iconSize: permanent ? [18, 18] : [24, 24] }) })
-    .bindTooltip(label, { permanent, direction, offset: [0, direction === "top" ? -10 : 10] })
+const pin = (at, kind, label, direction) =>
+  L.marker(at, { keyboard: false, icon: L.divIcon({ className: `pin ${kind}`, iconSize: [18, 18] }) })
+    .bindTooltip(label, { permanent: true, direction, offset: [0, direction === "top" ? -10 : 10] })
     .addTo(layers);
 const fitMap = (maxZoom) => map.fitBounds(layers.getBounds(), { padding: [50, 50], maxZoom });
 
-// The list holds the same links, so the pins need no keyboard access of their own.
-function drawProjects(projects) {
-  if (!clearMap(true)) return;
-  const pinned = projects.filter(located);
-  for (const p of pinned) {
-    pin([p.latitude, p.longitude], "record", el("span", { textContent: p.name }), "top", false)
-      .on("click", () => go(projectPath(p.contract_id)));
+// The area in view, rounded outward to about 1 km, because it is sent to the server.
+function mapArea() {
+  const view = map.getBounds();
+  const out = (value, round, limit) => Math.max(-limit, Math.min(limit, round(value * 100) / 100)).toFixed(2);
+  return {
+    west: out(view.getWest(), Math.floor, 180), south: out(view.getSouth(), Math.floor, 90),
+    east: out(view.getEast(), Math.ceil, 180), north: out(view.getNorth(), Math.ceil, 90),
+  };
+}
+
+let mapTimer, mapRequest = 0;
+let onMap = null; // the clusters and pins last drawn
+function loadMap() {
+  if (!map) return;
+  clearTimeout(mapTimer);
+  const id = ++mapRequest;
+  mapTimer = setTimeout(async () => {
+    const found = await api(`/v1/project-map?${filterParams({ ...mapArea(), zoom: map.getZoom() })}`).catch(() => null);
+    if (id !== mapRequest) return;
+    onMap = found ?? { pins: [], clusters: [], failed: true };
+    drawFound();
+  }, 120);
+}
+
+// The list holds the same links, so the markers need no keyboard access of their own.
+function drawFound() {
+  if (!map || !onMap) return;
+  layers.clearLayers();
+  $("mapnote").textContent = onMap.failed ? t("The projects on the map could not be updated.") : "";
+  const marker = (at, className, size, text) => L.marker([at.latitude, at.longitude], {
+    keyboard: false, icon: L.divIcon({ className, iconSize: [size, size], html: el("span", { textContent: text }) }),
+  }).addTo(layers);
+  for (const c of onMap.clusters) {
+    marker(c, "cluster", c.count < 100 ? 34 : c.count < 1000 ? 42 : 52, number(c.count)).on("click", () => {
+      const bounds = L.latLngBounds([c.south, c.west], [c.north, c.east]);
+      const zoom = Math.max(map.getZoom() + 1, Math.min(17, map.getBoundsZoom(bounds, false, L.point(60, 60))));
+      map.setView(bounds.getCenter(), Math.min(zoom, map.getMaxZoom()));
+    });
   }
-  if (pinned.length) fitMap(15);
-  else map.fitBounds(PHILIPPINES);
+  for (const p of onMap.pins) {
+    const photos = p.projects.some((project) => project.has_photos);
+    const many = p.projects.length > 1;
+    marker(p, `site${photos ? " photos" : ""}`, 24, many ? p.projects.length : "")
+      .bindTooltip(el("span", { textContent: many ? t("{n} projects at this point", { n: p.projects.length }) : p.projects[0].name }),
+        { direction: "top", offset: [0, -12], className: "site-name" })
+      .on("click", () => openPin(p));
+  }
+}
+
+function openPin({ latitude, longitude, projects }) {
+  const links = el("ul", { className: "here" }, ...projects.map((p) => el("li", {},
+    el("a", { href: projectPath(p.contract_id), textContent: p.name }),
+    el("span", { className: "note", textContent: p.has_photos ? t("Has signed photos") : t("No signed photos yet") }))));
+  L.popup({ maxHeight: 220, offset: [0, -6] }).setLatLng([latitude, longitude]).setContent(links).openOn(map);
 }
 
 function drawProject(p) {
@@ -448,7 +676,7 @@ function captureChecks(c) {
   if (c.capture_mode === "OFFLINE") add(false, t("Taken offline. The capture time is the phone's own claim."));
   else add(true, t("Taken online, within minutes of a server check."));
   if (c.contract_id && c.claimed_latitude === null) {
-    add(false, t("This project has no recorded location, so the photo's location could not be compared."));
+    add(false, t("This project has no usable location, so the photo's location could not be compared."));
   } else if (c.contract_id) {
     const values = { distance: metres(c.distance_m), area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) };
     add(c.within_geofence, t(c.within_geofence
@@ -498,66 +726,168 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("headline").focus();
 }
 
-function showList({ total = 0, projects = [], error }) {
+function showList(view) {
+  const { total = 0, projects = [], error } = view;
   const summary = error ? [t(error)]
     : !total ? [t("No project matches. Try fewer words, or part of the contract ID.")]
     : [count(total, "{n} project", "{n} projects")];
   if (total && here) summary.push(t("nearest first"));
-  if (total > projects.length) summary.push(t("Showing the first {n}. Add a word to narrow the list.", { n: projects.length }));
+  if (total > projects.length) summary.push(t("Showing {n}", { n: number(projects.length) }));
   $("count").textContent = summary.join(" · ");
   $("list").replaceChildren(...projects.map((p) => {
-    const facts = [p.agency, ...idNotes(p), count(p.capture_count, "{n} signed photo", "{n} signed photos")];
-    if (!located(p)) facts.unshift(t("No recorded location"));
+    const facts = [place(p), p.agency, ...idNotes(p), count(p.capture_count, "{n} signed photo", "{n} signed photos")].filter(Boolean);
+    if (!located(p)) facts.unshift(noLocation(p));
     else if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
     return el("li", {}, el("a", { href: projectPath(p.contract_id) },
       el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
   }));
+  $("list").removeAttribute("aria-busy");
+  const next = [];
+  if (error) next.push(button("Try again", () => search({ fit: false })));
+  else if (!total && !$("clear").hidden) next.push(button("Clear filters", clearFilters));
+  else if (total > projects.length) next.push(button("Show more", () => showMore(view)));
+  if (view.moreError) next.unshift(el("p", { role: "alert", textContent: t(view.moreError) }));
+  $("more").replaceChildren(...next);
   $("found").hidden = false;
-  drawProjects(projects);
+  showNotes();
+}
+
+function button(text, action, className = "quiet") {
+  const node = el("button", { type: "button", className, textContent: t(text) });
+  node.addEventListener("click", action);
+  return node;
+}
+
+// Says which projects the list or the map leaves out.
+function showNotes() {
+  const notes = [];
+  if (area) {
+    notes.push(el("p", { className: "note", textContent: t("Only projects in or near the area you chose on the map.") }, " ",
+      button("Search everywhere", () => { area = null; search(); $("count").focus({ preventScroll: true }); }, "link")));
+  } else if (unlocated && !filters.located) {
+    notes.push(el("p", { className: "note", textContent: count(unlocated,
+      "{n} of these has no usable location, so it is not on the map.",
+      "{n} of these have no usable location, so they are not on the map.") }, " ",
+      button("Show only those", () => { filters.located = "false"; search(); $("count").focus({ preventScroll: true }); }, "link")));
+  }
+  $("notes").replaceChildren(...notes);
+}
+
+function showFilters() {
+  const fixed = {
+    has_photos: { true: "Has signed photos", false: "No signed photos yet" },
+    located: { true: "On the map", false: "No usable location" },
+  };
+  for (const [name, list] of Object.entries(SELECTS)) {
+    const chosen = filters[name] ?? "";
+    const label = (value) => value === "none" ? t("Not stated") : value;
+    const options = fixed[name]
+      ? Object.entries(fixed[name]).map(([value, text]) => new Option(t(text), value))
+      : (choices?.[list] ?? []).map((c) => new Option(`${label(c.value)} (${number(c.count)})`, c.value));
+    if (chosen && !options.some((o) => o.value === chosen)) options.push(new Option(label(chosen), chosen));
+    $(name).replaceChildren(new Option(t("All"), ""), ...options);
+    $(name).value = chosen;
+  }
+  $("city").parentNode.hidden = !filters.province && !filters.city;
+  const active = Object.keys(SELECTS).filter((name) => filters[name]).length;
+  $("toggle").textContent = t("Filters") + (active ? ` (${active})` : "");
+  $("clear").hidden = !active && !filters.q && !area;
+}
+
+// The list that pulls up over the map on a narrow screen.
+function setSheet(open) {
+  $("sheet").classList.toggle("open", open);
+  if (!open) $("sheet").scrollTop = 0;
+  $("pull").setAttribute("aria-expanded", String(open));
+  $("pull").textContent = t(open ? "Show map" : "Show list");
+}
+
+function setFilterPanel(open) {
+  $("filters").classList.toggle("open", open);
+  $("toggle").setAttribute("aria-expanded", String(open));
 }
 
 // What the source says about the contract, kept apart from the photo evidence.
 function sourceFacts(p) {
   const facts = el("dl");
-  const fact = (name, value) => value && facts.append(el("dt", { textContent: name }), el("dd", { textContent: value }));
+  const fact = (name, value, className = "") => value
+    && facts.append(el("dt", { className, textContent: name }), el("dd", { textContent: value }));
   const dates = (start, end) => (start || end)
     && t("{start} to {end}", { start: start ? day(start) : t("not stated"), end: end ? day(end) : t("not stated") });
-  const place = p.cities.length ? p.cities.join("; ") : p.district || p.province;
-  fact(t("Type"), p.infra_types.join(", "));
-  fact(t("Place"), [place, p.region].filter(Boolean).join(" · "));
+  fact(t("Contract ID"), p.source_contract_id);
+  fact(t("Project code"), p.contract_id);
+  fact(t("Agency"), p.agency);
   fact(t("Contract status"), p.contract_status && p.status_as_of
     ? t("{status} (as of {date})", { status: p.contract_status, date: day(p.status_as_of) }) : p.contract_status);
-  fact(t("Contract cost"), p.contract_cost !== null && t("{amount} (whole contract)", {
-    amount: p.contract_cost.toLocaleString("en-PH", { style: "currency", currency: "PHP" }) }));
+  fact(t("Cost of the whole contract"), p.contract_cost !== null
+    && p.contract_cost.toLocaleString("en-PH", { style: "currency", currency: "PHP" }));
   fact(t("Target dates"), dates(p.target_start, p.target_end));
   fact(t("Actual dates"), dates(p.actual_start, p.actual_end));
-  if (!facts.children.length) return [];
+  fact(t("Record"), located(p) ? position(p.latitude, p.longitude) : noLocation(p), located(p) ? "key record" : "");
 
-  const parts = [el("h3", { textContent: t("From the source record") }), facts];
-  if (p.contract_cost !== null) parts.push(el("p", { className: "note", textContent: t("The contract cost is not the amount paid.") }));
+  const note = (text) => el("p", { className: "note", textContent: t(text) });
+  const parts = [el("h3", { textContent: p.source_name ? t("From {source}", { source: p.source_name }) : t("From the source record") }), facts];
+  if (p.contract_cost !== null) parts.push(note("The contract cost is not the amount paid."));
   if (p.shares_contract_with.length) {
     parts.push(
       el("p", { textContent: t("This contract also covers the projects below. The cost is for all of them together.") }),
       el("ul", {}, ...p.shares_contract_with.map((other) =>
         el("li", {}, el("a", { href: projectPath(other.contract_id), textContent: other.name })))));
   }
+  if (p.location_note) parts.push(note(LOCATION_NOTES[p.location_note]));
+  if (located(p)) {
+    parts.push(note("The recorded location is copied from the source and may be approximate."),
+      el("p", {}, el("a", {
+        href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
+        rel: "noopener noreferrer", target: "_blank", textContent: t("Open the location in OpenStreetMap"),
+      })));
+  }
+  parts.push(...sourceCredit(p));
+  return el("section", { className: "block source" }, ...parts);
+}
+
+function captureCautions(c) {
+  const cautions = [];
+  if (c.attestation_status === "MOCK_DEV") cautions.push("Test capture. The phone and app were not really checked.");
+  else if (c.attestation_status !== "PASS") cautions.push("The phone and app were not checked, so the photo and its location could have been faked.");
+  if (c.is_mock_location) cautions.push("The phone reported a simulated GPS location.");
+  if (c.capture_mode === "OFFLINE") cautions.push("Taken offline. The capture time is the phone's own claim.");
+  if (c.within_geofence === false) cautions.push("Reported outside the project area.");
+  if (c.is_duplicate) cautions.push("Closely resembles an earlier capture.");
+  return el("ul", { className: "checks" }, ...cautions.map((text) => el("li", { className: "caution", textContent: t(text) })));
+}
+
+function captureList(view) {
+  const { project, captures } = view;
+  if (!captures) return [el("p", { role: "alert", textContent: t("The signed photos could not be loaded. Try again later.") })];
+  if (!captures.total) return [el("p", { textContent: t("No one has submitted a signed photo of this project yet.") })];
+  const parts = [
+    el("p", {}, el("strong", { textContent: count(captures.total, "{n} signed photo", "{n} signed photos") })),
+    el("p", { className: "note", textContent: t("Photos are checked and then discarded, so none are shown here. Open a code for its details.") }),
+    el("ul", { className: "captures" }, ...captures.captures.map((c) => el("li", {},
+      el("a", { href: `/v/${encodeURIComponent(c.verification_code)}`, textContent: c.verification_code }),
+      ` · ${day(c.captured_on)}`, captureCautions(c)))),
+  ];
+  if (captures.total > captures.captures.length) {
+    const more = button("Show more", async () => {
+      const shown = captures.captures.length;
+      more.disabled = true;
+      const next = await api(capturesPath(project.contract_id, shown)).catch(() => null);
+      more.disabled = false;
+      if (!next) return void (more.isConnected && say("The signed photos could not be loaded. Try again later."));
+      captures.captures.push(...next.captures);
+      const block = more.parentNode;
+      block.replaceChildren(...captureList(view));
+      block.querySelectorAll(".captures > li > a")[shown]?.focus();
+    });
+    parts.push(more);
+  }
   return parts;
 }
 
-function showProject(p) {
-  const facts = el("dl");
-  const fact = (name, value, className = "") =>
-    facts.append(el("dt", { className, textContent: name }), el("dd", { textContent: value }));
-  if (p.source_contract_id) fact(t("Contract ID"), p.source_contract_id);
-  fact(t("Project code"), p.contract_id);
-  fact(t("Agency"), p.agency);
-  fact(t("Signed photos"), String(p.capture_count));
-  if (located(p)) fact(t("Record"), position(p.latitude, p.longitude), "key record");
-  else fact(t("Record"), t("No recorded location"));
-  if (located(p)) fact(t("Project area"), t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) }));
-
-  const copy = el("button", { type: "button", className: "quiet", textContent: t("Copy link") });
-  copy.addEventListener("click", async () => {
+function showProject(view) {
+  const p = view.project;
+  const copy = button("Copy link", async () => {
     try {
       await navigator.clipboard.writeText(location.origin + projectPath(p.contract_id));
       say("Link copied.");
@@ -568,23 +898,22 @@ function showProject(p) {
   const check = el("button", { type: "button", textContent: t("Check a photo") });
   check.addEventListener("click", () => go("/"));
 
-  show({ headline: p.name, message: consensusText(p) });
+  show({ headline: p.name });
   setTitle(p.name);
+  $("message").textContent = [p.infra_types.join(", "), place(p), p.region].filter(Boolean).join(" · ");
   $("details").replaceChildren(
-    facts,
     el("div", { className: "actions" }, check, copy),
-    el("details", {},
-      el("summary", { textContent: t("How a project gets a status") }),
-      el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
-      el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") })),
-    ...sourceFacts(p),
-    ...(p.location_note ? [el("p", { className: "note", textContent: t(LOCATION_NOTES[p.location_note]) })] : []),
-    ...(located(p) ? [el("p", { className: "note", textContent: t("The recorded location is copied from the source and may be approximate.") })] : []),
-    ...sourceCredit(p),
-    ...(located(p) ? [el("p", {}, el("a", {
-      href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
-      rel: "noopener noreferrer", target: "_blank", textContent: t("Open the location in OpenStreetMap"),
-    }))] : []));
+    el("section", { className: "block" },
+      el("h3", { textContent: t("Photo evidence") }),
+      el("p", { textContent: t(consensusText(p)) }),
+      ...(located(p) ? [el("p", { className: "note", textContent:
+        `${t("Project area")}: ${t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) })}` })] : []),
+      el("div", {}, ...captureList(view)),
+      el("details", {},
+        el("summary", { textContent: t("How a project gets a status") }),
+        el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
+        el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") }))),
+    sourceFacts(p));
   drawProject(p);
 }
 
@@ -652,7 +981,16 @@ function checkPhoto(file) {
   });
 }
 
+const SELECTS = { // each filter, and its list of values in the API's answer
+  region: "regions", province: "provinces", city: "cities", infra_type: "infra_types",
+  contract_status: "contract_statuses", has_photos: "", located: "",
+};
+let filters = {};
+let choices = null;
+let unlocated = 0; // matching projects that cannot be on the map
+let area = null; // limits the list to part of the map
 let here = null; // the visitor's exact position, which stays on this page
+let left = null; // where the map was, for coming back from a project. Never in the URL, which people share.
 let typing;
 
 // Haversine, in metres.
@@ -664,25 +1002,93 @@ function distance(from, to) {
   return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
-function search() {
-  clearTimeout(typing);
-  const q = $("q").value.trim();
-  history.replaceState(null, "", q ? `/projects?${new URLSearchParams({ q })}` : "/projects");
-  const params = new URLSearchParams({ q });
+function filterParams(extra = {}) {
+  const params = new URLSearchParams();
+  for (const name of ["q", ...Object.keys(SELECTS)]) if (filters[name]) params.set(name, filters[name]);
+  for (const [name, value] of Object.entries(extra)) params.set(name, value);
+  return params;
+}
+
+function readFilters() {
+  const given = new URLSearchParams(location.search);
+  filters = {};
+  for (const name of ["q", ...Object.keys(SELECTS)]) {
+    const value = (given.get(name) ?? "").trim().slice(0, name === "q" ? 100 : 200);
+    if (value && (SELECTS[name] !== "" || value === "true" || value === "false")) filters[name] = value;
+  }
+  $("q").value = filters.q ?? "";
+}
+
+async function fetchList(offset) {
+  const params = filterParams({ ...area, offset });
   if (here) {
     params.set("lat", here.latitude.toFixed(2));
     params.set("lon", here.longitude.toFixed(2));
   }
-  run("", async () => {
-    try {
-      const found = await api(`/v1/projects?${params}`);
-      // The server sorts by the rounded location, so finish the order here.
-      if (here) found.projects.sort((a, b) => (distance(here, a) - distance(here, b)) || 0); // 0 when neither has a location
-      return found;
-    } catch (error) {
-      return { error: error.message }; // shown in place, so that typing keeps the focus
-    }
-  }, showList);
+  const found = await api(`/v1/projects?${params}`);
+  // The server sorts by the rounded location, so finish the order here.
+  if (here) found.projects.sort((a, b) => (distance(here, a) - distance(here, b)) || 0); // 0 when neither has a location
+  return found;
+}
+
+// Updates the list, the filter values and the map. `fit` moves the map to the projects found.
+function search({ fit = true } = {}) {
+  clearTimeout(typing);
+  filters.q = $("q").value.trim();
+  const query = String(filterParams());
+  history.replaceState(null, "", query ? `/projects?${query}` : "/projects");
+  showFilters();
+  if ($("searcharea")) $("searcharea").hidden = true;
+  $("list").setAttribute("aria-busy", "true");
+  // Errors are shown in place, so that typing keeps the focus.
+  run($("found").hidden ? "Loading the projects…" : "", () => fetchList(0).catch((error) => ({ error: error.message })), showList);
+  fit = fit && !area && !here;
+  if (fit && !query) moveMap(PHILIPPINES);
+  loadChoices(fit && query);
+  if (!fit || !query) loadMap();
+}
+
+let choicesRequest = 0;
+async function loadChoices(fit) {
+  const id = ++choicesRequest;
+  const everywhere = filterParams({ west: 116, south: 4, east: 128, north: 22, zoom: 0 });
+  const [values, all] = await Promise.all([
+    api(`/v1/project-filters?${filterParams()}`).catch(() => null),
+    api(`/v1/project-map?${everywhere}`).catch(() => null),
+  ]);
+  if (id !== choicesRequest) return;
+  choices = values ?? choices;
+  unlocated = all?.unlocated ?? 0;
+  showFilters();
+  if (!$("found").hidden) showNotes();
+  if (!fit) return;
+  const corners = [
+    ...(all?.clusters ?? []).flatMap((c) => [[c.south, c.west], [c.north, c.east]]),
+    ...(all?.pins ?? []).map((p) => [p.latitude, p.longitude]),
+  ];
+  if (corners.length) moveMap(corners);
+  loadMap();
+}
+
+function moveMap(corners) {
+  if (map) quietly(() => map.fitBounds(corners, { animate: false, maxZoom: 15, padding: [35, 35] }));
+}
+
+async function showMore(view) {
+  const shown = view.projects.length;
+  $("list").setAttribute("aria-busy", "true");
+  await run("", () => fetchList(shown).then(
+    (next) => ({ ...view, moreError: "", projects: [...view.projects, ...next.projects] }),
+    (error) => ({ ...view, moreError: error.message })), showList);
+  $("list").querySelectorAll("a")[shown]?.focus();
+}
+
+function clearFilters() {
+  filters = {};
+  area = null;
+  $("q").value = "";
+  search();
+  $("count").focus({ preventScroll: true });
 }
 
 function setHere(position) {
@@ -701,14 +1107,22 @@ function findNear() {
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     if ($("projects").hidden) return; // left the list while waiting
     setHere({ latitude: coords.latitude, longitude: coords.longitude });
+    area = null;
+    if (map) quietly(() => map.setView([coords.latitude.toFixed(2), coords.longitude.toFixed(2)].map(Number), 12, { animate: false }));
+    setFilterPanel(false);
     search();
   }, () => {
     if (asked === latest) say("Your location is not available. Search by name instead.");
   }, { timeout: 15000, maximumAge: 60000 });
 }
 
+const capturesPath = (id, offset) => `/v1/projects/${encodeURIComponent(id)}/captures?offset=${offset}`;
 function openProject(id) {
-  run("Opening the project…", () => api(`/v1/projects/${encodeURIComponent(id)}`), showProject);
+  run("Opening the project…", async () => {
+    const [project, captures] = await Promise.all([
+      api(`/v1/projects/${encodeURIComponent(id)}`), api(capturesPath(id, 0)).catch(() => null)]);
+    return { project, captures };
+  }, showProject);
 }
 
 function lookUp(code) {
@@ -732,7 +1146,14 @@ function tidyCode(text) {
 
 // Shows one of "check", "projects" or "project", and drops whatever the last one was loading.
 function setView(view) {
+  if (map && !$("projects").hidden) {
+    left = { query: String(filterParams()), area, center: map.getCenter(), zoom: map.getZoom() };
+  }
   latest++;
+  choicesRequest++;
+  mapRequest++;
+  clearTimeout(mapTimer);
+  onMap = null;
   redraw = () => {};
   clearTimeout(typing);
   $("check").hidden = view !== "check";
@@ -742,6 +1163,9 @@ function setView(view) {
   say("");
   $("code").value = "";
   document.body.classList.toggle("browsing", view !== "check");
+  document.body.classList.toggle("finding", view === "projects");
+  setSheet(false);
+  setFilterPanel(false);
   setTitle(view === "check" ? "" : "Find a project");
   for (const link of document.querySelectorAll("nav a")) {
     if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
@@ -761,8 +1185,12 @@ function openFromUrl() {
   }
   if (kind === "projects") {
     setView("projects");
-    $("q").value = new URLSearchParams(location.search).get("q") ?? "";
-    return search();
+    readFilters();
+    quietly(() => clearMap(true));
+    const back = left?.query === String(filterParams()) ? left : null;
+    area = back?.area ?? null;
+    if (back) quietly(() => map.setView(back.center, back.zoom, { animate: false }));
+    return search({ fit: !back });
   }
   setView("check");
   if (id) return lookUp(tidyCode(decode(id)));
@@ -782,6 +1210,45 @@ document.addEventListener("click", (event) => {
   if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   go(link.getAttribute("href"));
+});
+for (const name of Object.keys(SELECTS)) {
+  $(name).addEventListener("change", () => {
+    filters[name] = $(name).value;
+    if (name === "region") filters.province = filters.city = "";
+    if (name === "province") filters.city = "";
+    search();
+  });
+}
+$("clear").addEventListener("click", clearFilters);
+$("toggle").addEventListener("click", () => {
+  setSheet(false);
+  setFilterPanel(!$("filters").classList.contains("open"));
+});
+
+// Tap or drag the handle.
+let drag = null;
+$("pull").addEventListener("pointerdown", (event) => {
+  drag = { from: event.clientY, height: $("sheet").offsetHeight, moved: false };
+  $("pull").setPointerCapture(event.pointerId);
+});
+$("pull").addEventListener("pointermove", (event) => {
+  if (!drag || (!drag.moved && Math.abs(event.clientY - drag.from) < 8)) return;
+  drag.moved = true;
+  $("sheet").classList.add("dragged");
+  $("sheet").style.height = `${Math.max(60, Math.min(innerHeight * .8, drag.height + drag.from - event.clientY))}px`;
+});
+function endDrag() {
+  if (drag?.moved) {
+    setSheet($("sheet").offsetHeight > innerHeight * .4);
+    $("sheet").classList.remove("dragged");
+    $("sheet").style.height = "";
+    setTimeout(() => { drag = null; }); // after the click that ends the drag
+  } else drag = null;
+}
+$("pull").addEventListener("pointerup", endDrag);
+$("pull").addEventListener("pointercancel", endDrag);
+$("pull").addEventListener("click", () => {
+  if (!drag?.moved) setSheet(!$("sheet").classList.contains("open"));
 });
 $("q").addEventListener("input", () => {
   clearTimeout(typing);
@@ -833,6 +1300,8 @@ function setLanguage(next) {
   }
   $("lang").lang = next === "fil" ? "en" : "fil";
   $("lang").textContent = next === "fil" ? "English" : "Filipino";
+  $("q").placeholder = t("Search projects"); // a narrow screen has no room for the label
+  setSheet($("sheet").classList.contains("open"));
   setTitle(title);
   say(said);
 }
@@ -842,6 +1311,11 @@ $("lang").addEventListener("click", () => {
   const { scrollX, scrollY } = window;
   setLanguage(next);
   redraw();
+  if (!$("projects").hidden) {
+    showFilters();
+    map?.closePopup();
+    drawFound();
+  }
   $("lang").focus({ preventScroll: true }); // a redrawn result takes the focus
   scrollTo(scrollX, scrollY);
 });

@@ -60,6 +60,11 @@ def project_filters(
 ProjectFilters = Annotated[store.Filters, Depends(project_filters)]
 
 
+def check_area(west: float, south: float, east: float, north: float) -> None:
+    if west >= east or south >= north:
+        raise api_error(422, "area_invalid", "West must be less than east, and south less than north.")
+
+
 def resolve_project(conn: Connection, either_id: str) -> str:
     """The project code for a project code or contract ID."""
     codes = store.find_project_codes(conn, either_id)
@@ -119,13 +124,24 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         id: Annotated[ContractId | None, Query(description="A whole project code or contract ID, in any case")] = None,
         lat: Annotated[float | None, Query(ge=-90, le=90, description="Sort by distance; send a rounded value")] = None,
         lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
+        west: Annotated[float | None, Query(ge=-180, le=180, description="Only this area; round it outward to 0.01 degrees")] = None,
+        south: Annotated[float | None, Query(ge=-90, le=90)] = None,
+        east: Annotated[float | None, Query(ge=-180, le=180)] = None,
+        north: Annotated[float | None, Query(ge=-90, le=90)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ):
         if (lat is None) != (lon is None):
             raise api_error(422, "location_incomplete", "Send both lat and lon, or neither.")
+        area = (west, south, east, north)
+        if area == (None,) * 4:
+            area = None
+        elif None in area:
+            raise api_error(422, "area_incomplete", "Send west, south, east and north, or none of them.")
+        else:
+            check_area(*area)
         with pool.connection() as conn:
-            return store.search_projects(conn, filters, id, lat, lon, limit, offset)
+            return store.search_projects(conn, filters, id, lat, lon, area, limit, offset)
 
     # Not under /v1/projects/, where it would look like a project's ID.
     @app.get("/v1/project-map")
@@ -137,8 +153,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         north: Annotated[float, Query(ge=-90, le=90)],
         zoom: Annotated[int, Query(ge=0, le=19)],
     ):
-        if west >= east or south >= north:
-            raise api_error(422, "area_invalid", "West must be less than east, and south less than north.")
+        check_area(west, south, east, north)
         with pool.connection() as conn:
             return store.map_projects(conn, filters, west, south, east, north, zoom)
 
@@ -154,6 +169,17 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         if not project:
             raise api_error(404, "project_not_found", "No cached project has this contract ID.")
         return project
+
+    @app.get("/v1/projects/{contract_id}/captures")
+    def list_captures(
+        contract_id: str,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    ):
+        with pool.connection() as conn:
+            if not store.get_project(conn, contract_id, settings.consensus_tz):
+                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            return store.list_captures(conn, contract_id, settings.consensus_tz, limit, offset)
 
     @app.post("/v1/captures/challenge", status_code=201)
     def create_challenge(body: ChallengeRequest):

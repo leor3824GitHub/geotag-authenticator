@@ -45,7 +45,7 @@ All are nullable and come from the export.
 | `contract_status`, `status_as_of` | text, date | Always shown together |
 | `contract_cost` | numeric | Cost of the whole contract |
 | `target_start`, `target_end`, `actual_start`, `actual_end` | date | Dates look like `July 9, 2026`; only 6% have an actual end |
-| `location_note` | text | A code: `no_coordinates`, `outside_country`, `spread_out` or `partial` |
+| `location_note` | text | A code: `no_coordinates`, `outside_country`, `spread_out`, `partial`, and later `doubtful` and `from_title` |
 
 ### Projects without a pin
 - Make `projects.location` nullable, with a repeatable `ALTER COLUMN ... DROP NOT NULL`.

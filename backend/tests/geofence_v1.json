@@ -1,0 +1,15 @@
+{
+  "about": "Positions around SAMPLE-0001 (14.5, 120.8, area of 100 m), 1 m inside or outside the area plus the GPS accuracy. The phone's formula differs from PostGIS by up to 0.6%, so nothing closer to the edge is shared.",
+  "latitude": 14.5,
+  "longitude": 120.8,
+  "geofence_m": 100,
+  "positions": [
+    {"name": "at the pin", "lat_e7": 145000000, "lon_e7": 1208000000, "accuracy_mm": 10000, "within": true},
+    {"name": "north, 109 m", "lat_e7": 145009851, "lon_e7": 1208000000, "accuracy_mm": 10000, "within": true},
+    {"name": "north, 111 m", "lat_e7": 145010032, "lon_e7": 1208000000, "accuracy_mm": 10000, "within": false},
+    {"name": "east, 109 m", "lat_e7": 145000000, "lon_e7": 1208010112, "accuracy_mm": 10000, "within": true},
+    {"name": "east, 111 m", "lat_e7": 145000000, "lon_e7": 1208010297, "accuracy_mm": 10000, "within": false},
+    {"name": "south, 149 m, less accurate", "lat_e7": 144986534, "lon_e7": 1208000000, "accuracy_mm": 50000, "within": true},
+    {"name": "south, 151 m, less accurate", "lat_e7": 144986353, "lon_e7": 1208000000, "accuracy_mm": 50000, "within": false}
+  ]
+}

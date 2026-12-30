@@ -22,7 +22,7 @@ flutter test
 flutter test integration_test    # needs a device or emulator, and the running backend
 ```
 
-The integration test needs the app in English, and takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8 14.5` (longitude first).
+The integration test needs the app in English, and takes a real photo. Allow camera and precise location when the phone asks, and on an emulator set a location first, for example `adb emu geo fix 120.8 14.5` (longitude first). The second test needs that place, because it expects `SAMPLE-0001` to be suggested.
 
 ## Layout
 
@@ -33,8 +33,21 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 | `lib/device_trust.dart` | Interface to each platform's signing key and attestation |
 | `lib/api.dart` | Server calls |
 | `lib/language.dart` | Filipino text, and the languages the app supports |
-| `lib/home_screen.dart`, `lib/capture_screen.dart` | Screens |
+| `lib/home_screen.dart` | The two tabs and the camera button |
+| `lib/nearby_screen.dart`, `lib/filter_sheet.dart`, `lib/project_choice.dart` | Map and list of projects, filters, and choosing a project or typing an ID |
+| `lib/my_photos_screen.dart`, `lib/capture_screen.dart` | Captures with their codes, and the camera |
+| `lib/project_match.dart`, `lib/project_picker.dart` | Suggesting the project at the camera's position, and searching for another |
+| `lib/saved_projects.dart` | The last list of projects nearby, for use offline |
+| `lib/location.dart`, `lib/geo.dart` | The phone's location, and rounding it before it is sent |
 | `android/.../DeviceKey.kt` | Android Keystore signing key |
+
+## Map and location
+
+- The app never asks for location when it opens, only after "Use my location" or when the camera starts.
+- Only places rounded to about 1 km go to the server. Exact distances are calculated on the phone.
+- The nearest 100 projects are saved in private storage for offline use. Each set replaces the last one.
+- The camera compares its position with those saved projects on the phone, so a suggestion sends nothing. `backend/tests/geofence_v1.json` checks that the phone and the server agree near the edge of an area.
+- Map images come from OpenStreetMap's public servers, which are [not meant for heavy use](https://operations.osmfoundation.org/policies/tiles/). Choose another tile provider before a large public launch.
 
 ## Language
 
