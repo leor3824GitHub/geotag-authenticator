@@ -7,6 +7,7 @@ from conftest import Device, make_photo, utc
 from cryptography.hazmat.primitives import serialization
 
 from attestation import create_attestor
+from config import Settings
 
 
 def assert_error(response, status, code):
@@ -175,11 +176,11 @@ def test_failed_attestation(submit, attestor):
 
 
 def test_dev_attestation_never_passes():
-    dev = create_attestor("dev")
+    dev = create_attestor(Settings(database_url=""))
     assert dev.verify("anything", "x") == "MOCK_DEV"
     assert dev.verify(None, "x") == "UNAVAILABLE"
     with pytest.raises(RuntimeError):
-        create_attestor("production")
+        create_attestor(Settings(database_url="", attestation_mode="production"))
 
 
 def test_mock_location_is_stored_and_labeled(submit):

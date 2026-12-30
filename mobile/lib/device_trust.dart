@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'config.dart';
 import 'manifest.dart';
 
 /// Signing and attestation, which each platform implements natively.
@@ -21,9 +22,14 @@ extension DeviceId on DeviceTrust {
   Future<String> deviceIdHash() async => sha256Hex(await publicKey());
 }
 
-/// Uses the channel implemented by MainActivity.kt.
+/// Uses the channels implemented by MainActivity.kt.
 class NativeDeviceTrust implements DeviceTrust {
+  NativeDeviceTrust({this._cloudProject = playCloudProject});
+
   static const _channel = MethodChannel('geotag/device_key');
+  static const _attestation = MethodChannel('geotag/attestation');
+
+  final int _cloudProject;
 
   @override
   Future<Uint8List> publicKey() async {
@@ -39,7 +45,20 @@ class NativeDeviceTrust implements DeviceTrust {
   Future<Uint8List> sign(String message) async =>
       (await _channel.invokeMethod<Uint8List>('sign', utf8.encode(message)))!;
 
-  /// Play Integrity is not built yet, so the server labels captures UNAVAILABLE.
+  /// Null when Google Play cannot check this phone, even after trying again. The capture is then sent without a
+  /// token and labeled as unchecked, so that a phone without Google Play can still contribute.
   @override
-  Future<String?> attest(String manifestSha256) async => null;
+  Future<String?> attest(String manifestSha256) async {
+    if (_cloudProject == 0) return null;
+    try {
+      return await _attestation.invokeMethod<String>('token', {
+        'cloudProject': _cloudProject,
+        'requestHash': manifestSha256,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null; // a platform without attestation yet
+    }
+  }
 }

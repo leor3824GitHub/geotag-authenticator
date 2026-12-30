@@ -43,7 +43,7 @@ Measured on the DIME export of 2026-12-30.
 
 - **`contract_id` keeps holding the project code.** It is part of the signed manifest and the key of existing captures. The real contract ID goes in a new column, `source_contract_id`. The manifest format does not change.
 - **The server groups pins.** Web and phone then share one implementation, and Leaflet stays the web page's only library.
-- **Pins show only "has signed photos" or "none yet".** `CORROBORATED` cannot occur until Play Integrity is built. `DISCREPANCY_FLAGGED` stays on the project page, next to its explanation, and never colors a pin.
+- **Pins show only "has signed photos" or "none yet".** `CORROBORATED` cannot occur until Play Integrity is set up. `DISCREPANCY_FLAGGED` stays on the project page, next to its explanation, and never colors a pin.
 - **No scores or "red flags"** are derived from cost, dates or contractor.
 
 ## Check before relying on this

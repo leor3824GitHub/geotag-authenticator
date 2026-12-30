@@ -30,7 +30,8 @@ def read_maintainers(text: str) -> frozenset[str]:
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    attestation_mode: str = "dev"
+    attestation_mode: str = "dev"  # or "play_integrity"
+    android_package: str = "io.github.geotagauthenticator.geotag_capture"
     public_base_url: str = "http://localhost:8000"
     nonce_ttl_s: int = 300
     clock_skew_s: int = 120
@@ -52,6 +53,7 @@ class Settings:
         return cls(
             database_url=env["DATABASE_URL"],
             attestation_mode=env.get("ATTESTATION_MODE", cls.attestation_mode),
+            android_package=env.get("ANDROID_PACKAGE", cls.android_package),
             public_base_url=env.get("PUBLIC_BASE_URL", cls.public_base_url).rstrip("/"),
             max_accuracy_m=float(env.get("MAX_ACCURACY_M", cls.max_accuracy_m)),
             phash_threshold=int(env.get("PHASH_THRESHOLD", cls.phash_threshold)),

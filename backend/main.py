@@ -82,7 +82,7 @@ def resolve_project(conn: Connection, either_id: str) -> str:
 def create_app(settings: Settings | None = None, attestor: Attestor | None = None,
                fetch: signin.Fetch = signin.fetch_json) -> FastAPI:
     settings = settings or Settings.from_env()
-    attestor = attestor or create_attestor(settings.attestation_mode)
+    attestor = attestor or create_attestor(settings)
     pool = ConnectionPool(settings.database_url, open=False, kwargs={"row_factory": dict_row})
 
     @asynccontextmanager

@@ -8,11 +8,15 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     // Secure hardware can take seconds, so keep it off the main thread.
     private val worker = Executors.newSingleThreadExecutor()
+
+    // Asking Google Play can take longer still, and must not hold up signing.
+    private val attestation = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,13 +27,15 @@ class MainActivity : FlutterActivity() {
                     "sign" -> ({ DeviceKey.sign(call.arguments as ByteArray) })
                     else -> return@setMethodCallHandler result.notImplemented()
                 }
-                worker.execute {
-                    try {
-                        val value = task()
-                        runOnUiThread { result.success(value) }
-                    } catch (e: Exception) {
-                        runOnUiThread { result.error("device_key", e.message, null) }
-                    }
+                worker.answer(result, "device_key", task)
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "geotag/attestation")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "token") return@setMethodCallHandler result.notImplemented()
+                val cloudProject = call.argument<Number>("cloudProject")!!.toLong()
+                val requestHash = call.argument<String>("requestHash")!!
+                attestation.answer(result, "attestation") {
+                    PlayIntegrity.token(applicationContext, cloudProject, requestHash)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "geotag/language")
@@ -42,6 +48,16 @@ class MainActivity : FlutterActivity() {
                     result.error("language", e.message, null)
                 }
             }
+    }
+
+    /** Runs a slow task off the main thread, and answers Flutter on it. */
+    private fun ExecutorService.answer(result: MethodChannel.Result, errorCode: String, task: () -> Any) = execute {
+        try {
+            val value = task()
+            runOnUiThread { result.success(value) }
+        } catch (e: Exception) {
+            runOnUiThread { result.error(errorCode, e.message, null) }
+        }
     }
 
     /** This app's language on Android 13 and later; older versions only have the whole phone's. */
@@ -59,6 +75,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         worker.shutdown()
+        attestation.shutdown()
         super.onDestroy()
     }
 }

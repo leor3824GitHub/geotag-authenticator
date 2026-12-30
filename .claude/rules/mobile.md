@@ -46,3 +46,5 @@ The app is built with Flutter, Android first, with iOS to follow.
 ## Attestation
 
 - Bind the Play Integrity or App Attest request to the SHA-256 of the manifest string.
+- Ask for a new token at each sending. Google clears the verdict of a token that is decoded again.
+- When the phone cannot get a token, send the capture without one. Never hold back or drop a capture for that.

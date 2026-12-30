@@ -30,7 +30,9 @@ Only the latest commit on `main` is supported. There are no releases yet.
 
 These are documented gaps, not secrets. Reports that only restate them are not needed, but ideas for closing them are welcome as ordinary issues:
 
-- Only `ATTESTATION_MODE=dev` exists. Real device attestation (Play Integrity, App Attest) is not built, so no capture can reach `PASS` attestation or count toward consensus yet.
+- Play Integrity has not been tried with real credentials yet, and App Attest is not built. With `ATTESTATION_MODE=dev`, no capture can reach `PASS` or count toward consensus.
+- Play Integrity shows that Google trusts the phone and app, not that the scene is real. A phone can leave out its token: its capture is then stored as unchecked, and never counts.
+- Google allows 10,000 token checks a day by default. When they run out, captures with a token wait on the phone until the server can check them.
 - Rate limits are per network address and counted in memory. They slow down one source, not a distributed attack, and people behind one mobile network's address share a limit. Behind a reverse proxy, `FORWARDED_ALLOW_IPS` must name the proxy.
 - Offline captures carry only the device's claimed capture time, and are labelled as lower trust for that reason.
 - Perceptual hashing is weak against heavy cropping and perspective distortion, so printed or scanned copies may come back `UNLINKED_FORENSIC`.
