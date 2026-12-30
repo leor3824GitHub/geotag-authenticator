@@ -45,6 +45,8 @@ ALTER TABLE projects
     ADD COLUMN IF NOT EXISTS target_end date,
     ADD COLUMN IF NOT EXISTS actual_start date,
     ADD COLUMN IF NOT EXISTS actual_end date;
+-- For the map, which asks for rectangles in degrees.
+CREATE INDEX IF NOT EXISTS projects_location ON projects USING gist ((location::geometry));
 CREATE INDEX IF NOT EXISTS projects_contract_id_upper ON projects (upper(contract_id));
 CREATE INDEX IF NOT EXISTS projects_source_contract_id_upper ON projects (upper(source_contract_id));
 

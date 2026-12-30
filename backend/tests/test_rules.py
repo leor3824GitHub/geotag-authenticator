@@ -58,6 +58,8 @@ def test_no_public_response_exposes_the_device(client, submit):
         client.post("/v1/verify/image", files={"image": ("p.jpg", photo, "image/jpeg")}),
         client.get("/v1/projects/SAMPLE-0001"),
         client.get("/v1/projects"),
+        client.get("/v1/project-map?west=120&south=14&east=121&north=15&zoom=8"),
+        client.get("/v1/project-filters"),
     ]
     for response in responses:
         assert response.is_success
