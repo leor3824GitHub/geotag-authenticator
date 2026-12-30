@@ -36,7 +36,7 @@ Photos taken without a connection are signed and sent later. They are labeled as
 | No matching signed photo (`UNLINKED_FORENSIC`) | Nothing similar was found. This does **not** mean that the photo is false |
 | Signed, but resembles an earlier photo (`FLAGGED_DUPLICATE`) | The capture may reuse an earlier photo, or show the same view |
 
-A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations, near-blank photos, or photos that resemble an earlier one from a checked phone. The phone must also pass an integrity check that has **not been tried with Google's real service yet**, so no project has either status today.
+A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones, over 2 or more days, report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations, near-blank photos, or photos that resemble an earlier one from a checked phone. The phone must also pass an integrity check that has **not been tried with Google's real service yet**, so no project has either status today.
 
 A maintainer can hide spam. The photo then leaves lists and counts, but its code still works and gives the reason, and `/hidden-photos` lists every such decision.
 

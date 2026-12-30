@@ -64,13 +64,14 @@ def test_a_hidden_capture_matches_no_photo_and_marks_no_duplicate(client, submit
     assert submit(photo=make_photo(1)).json()["status"] is None
 
 
-def test_a_hidden_capture_does_not_count_and_does_not_stop_others(client, submit, boss):
+def test_a_hidden_capture_does_not_count_and_does_not_stop_others(client, submit, boss, db):
     def status():
         return client.get("/v1/projects/SAMPLE-0001").json()["consensus"]["status"]
 
     spam = submit(photo=make_photo(1), report="no_project").json()["verification_code"]
     submit(photo=make_photo(1), report="no_project")
     act(boss, spam)
+    db.execute("UPDATE captures SET received_at = received_at - interval '1 day'")  # a status needs two days
     assert status() is None
     other = submit(report="no_project").json()["verification_code"]
     assert status() == "DISCREPANCY_FLAGGED"  # the copy counts, now that the first one is hidden

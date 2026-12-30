@@ -328,8 +328,8 @@ def get_consensus(conn: Connection, contract_id: str, tz: str, phash_threshold: 
         )
         SELECT count(DISTINCT phone_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
                AND count(DISTINCT day) FILTER (WHERE report = 'matches_claim') >= 2 AS corroborated,
-               count(DISTINCT phone_id_hash)
-                   FILTER (WHERE report IN ('no_project', 'substandard')) >= 2 AS discrepancy_flagged
+               count(DISTINCT phone_id_hash) FILTER (WHERE report IN ('no_project', 'substandard')) >= 2
+               AND count(DISTINCT day) FILTER (WHERE report IN ('no_project', 'substandard')) >= 2 AS discrepancy_flagged
         FROM eligible
         """,
         {"contract_id": contract_id, "tz": tz, "threshold": phash_threshold},

@@ -35,7 +35,7 @@ A **split-client architecture** that operates strictly **read-only** against pub
 ## 4. Consensus & Anti-Brigading Rules
 To keep public statuses neutral, objective, and resistant to manipulation:
 * **`CORROBORATED`:** At least **3** captures with `attestation_status = 'PASS'`, `is_mock_location = false`, inside the geofence (`geofence_m + accuracy_m`), from **3 distinct `device_id_hash` values** across **at least 2 calendar days** reporting `matches_claim`.
-* **`DISCREPANCY_FLAGGED`:** **2+ distinct verified devices** report `no_project` or `substandard` (triggers manual review/evidence pack—never auto-labels a project as fraud).
+* **`DISCREPANCY_FLAGGED`:** **2+ distinct verified devices** across **2+ calendar days** report `no_project` or `substandard` (triggers manual review/evidence pack—never auto-labels a project as fraud).
 
 ---
 
