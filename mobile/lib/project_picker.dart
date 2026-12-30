@@ -30,6 +30,9 @@ class _ProjectPickerState extends State<ProjectPicker> {
   Timer? _typing;
   int _request = 0;
   bool _offline = false;
+  bool _searching = false;
+  bool _searched = false; // the server has answered for these words
+  int _notShown = 0;
 
   @override
   void dispose() {
@@ -51,19 +54,29 @@ class _ProjectPickerState extends State<ProjectPicker> {
     setState(() {
       _projects = _savedMatches(words);
       _offline = false;
+      _searching = words.isNotEmpty;
+      _searched = false;
+      _notShown = 0;
     });
     if (words.isEmpty) return;
     _typing = Timer(const Duration(milliseconds: 400), () async {
-      List<Project>? found;
+      ProjectPage? found;
       try {
-        found = (await widget.api.searchProjects(ProjectFilters(words: words), limit: 50)).projects;
+        found = await widget.api.searchProjects(ProjectFilters(words: words), limit: 50);
       } on Exception {
         found = null; // keep the saved matches
       }
       if (!mounted || request != _request) return;
       setState(() {
+        _searching = false;
         _offline = found == null;
-        if (found != null) _projects = found..sort((a, b) => _distance(a).compareTo(_distance(b)));
+        if (found == null) return;
+        _searched = true;
+        _notShown = found.total - found.projects.length;
+        // The server lists by name, so keep the saved ones: they are the nearest.
+        final codes = {for (final p in _projects) p.code};
+        _projects = [..._projects, ...found.projects.where((p) => codes.add(p.code))]
+          ..sort((a, b) => _distance(a).compareTo(_distance(b)));
       });
     });
   }
@@ -114,10 +127,10 @@ class _ProjectPickerState extends State<ProjectPicker> {
           Expanded(
             child: ListView(
               children: [
-                if (_projects.isEmpty)
+                if (_projects.isEmpty && (_searching || _searched))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(context.t('No project matches.')),
+                    child: Text(context.t(_searching ? 'Loading projects…' : 'No project matches.')),
                   ),
                 for (final p in _projects)
                   ListTile(
@@ -125,13 +138,19 @@ class _ProjectPickerState extends State<ProjectPicker> {
                     title: Text(p.name),
                     subtitle: Text(
                       [
+                        if (p.location == null) context.t(p.noLocationText),
                         if (_distance(p).isFinite)
                           context.t('{distance} away', {'distance': distanceText(_distance(p))}),
                         if (p.place.isNotEmpty) p.place,
                         p.code,
                       ].join(' · '),
                     ),
-                    onTap: () => _pick((id: p.code, name: p.name)),
+                    onTap: () => _pick(p.target),
+                  ),
+                if (_notShown > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(context.t('More projects match. Type more words to find yours.')),
                   ),
               ],
             ),

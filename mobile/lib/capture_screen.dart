@@ -61,13 +61,25 @@ class _CaptureScreenState extends State<CaptureScreen> {
   Report? _report;
   bool _starting = false;
   bool _busy = false;
+  bool _visible = true;
+  int _session = 0; // changes whenever the camera and GPS must stop
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _start, onHide: () => setState(_stop));
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _visible = true;
+        _start();
+      },
+      onHide: () {
+        _visible = false;
+        setState(_stop);
+      },
+    );
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) {
       _refreshNonce();
+      if (_target == null) _loadSaved(); // Nearby may still have been loading them
       if (mounted) setState(() {}); // so that an old position disables the shutter
     });
     _refreshNonce();
@@ -92,6 +104,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
   Future<void> _start() async {
     if (_starting || _camera != null) return;
     _starting = true;
+    final session = _session;
     CameraController? camera;
     try {
       final cameras = await availableCameras();
@@ -99,8 +112,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
       if (back == null) throw const _Problem('This phone has no rear camera.');
       camera = CameraController(back, ResolutionPreset.veryHigh, enableAudio: false);
       await camera.initialize();
-      await _startLocation();
-      if (!mounted) {
+      if (session == _session) await _startLocation(session);
+      if (session != _session) {
         await camera.dispose();
         return;
       }
@@ -110,6 +123,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
       });
     } on Exception catch (e) {
       await camera?.dispose();
+      if (session != _session) return;
       _showProblem(switch (e) {
         _Problem(:final message) => message,
         CameraException(:final code) when code.contains('Access') || code.contains('Permission') =>
@@ -118,10 +132,12 @@ class _CaptureScreenState extends State<CaptureScreen> {
       });
     } finally {
       _starting = false;
+      // Hidden and shown again while starting.
+      if (mounted && _visible && session != _session) unawaited(_start());
     }
   }
 
-  Future<void> _startLocation() async {
+  Future<void> _startLocation(int session) async {
     if (!await Geolocator.isLocationServiceEnabled()) throw const _Problem('Turn on location, then come back here.');
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
@@ -129,21 +145,18 @@ class _CaptureScreenState extends State<CaptureScreen> {
       throw const _Problem('Allow precise location access for this app in your phone settings.');
     }
     await _positions?.cancel();
-    _positions = Geolocator.getPositionStream(
-      locationSettings: phoneLocationSettings(),
-    ).listen(
-      (position) {
-        if (!mounted) return;
-        setState(() {
-          _position = position;
-          _positionAt = DateTime.now();
-        });
-      },
-      onError: (Object _) => _showProblem('Location stopped working. Check that it is turned on.'),
-    );
+    if (session != _session) return; // closed or hidden meanwhile, so do not start the GPS
+    _positions = Geolocator.getPositionStream(locationSettings: phoneLocationSettings()).listen((position) {
+      if (!mounted) return;
+      setState(() {
+        _position = position;
+        _positionAt = DateTime.now();
+      });
+    }, onError: (Object _) => _showProblem('Location stopped working. Check that it is turned on.'));
   }
 
   void _stop() {
+    _session++;
     unawaited(_positions?.cancel());
     _positions = null;
     _position = null;
@@ -311,13 +324,34 @@ class _CaptureScreenState extends State<CaptureScreen> {
     body: SafeArea(child: _shot == null ? _buildCamera() : _buildReview(_shot!)),
   );
 
-  Widget _buildProject() {
+  /// [maxLines] keeps a long name from pushing the buttons away. The review shows all of it.
+  Widget _buildProject({int? maxLines}) {
     final style = Theme.of(context).textTheme.titleMedium;
+    final overflow = maxLines == null ? null : TextOverflow.ellipsis;
     if (_target case final target?) {
-      return Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: Text(target.name ?? context.t('Contract ID {id}', {'id': target.id}), style: style)),
-          TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Change'))),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  target.name ?? context.t('Contract ID {id}', {'id': target.id}),
+                  style: style,
+                  maxLines: maxLines,
+                  overflow: overflow,
+                ),
+              ),
+              TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Change'))),
+            ],
+          ),
+          if (target.noLocation)
+            Text(
+              [
+                context.t('No usable location'),
+                context.t('You can send a photo, but it will not count toward a public status.'),
+              ].join('. '),
+            ),
         ],
       );
     }
@@ -327,12 +361,17 @@ class _CaptureScreenState extends State<CaptureScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(context.t('Are you at {project}?', {'project': project.name}), style: style),
+          Text(
+            context.t('Are you at {project}?', {'project': project.name}),
+            style: style,
+            maxLines: maxLines,
+            overflow: overflow,
+          ),
           Wrap(
             spacing: 8,
             children: [
               FilledButton.tonal(
-                onPressed: _busy ? null : () => _choose((id: project.code, name: project.name)),
+                onPressed: _busy ? null : () => _choose(project.target),
                 child: Text(context.t('Yes')),
               ),
               TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Choose another'))),
@@ -341,13 +380,13 @@ class _CaptureScreenState extends State<CaptureScreen> {
         ],
       );
     }
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(
-          child: Text(
-            suggestions.isEmpty ? context.t('No project chosen') : context.t('Several projects are here.'),
-            style: style,
-          ),
+        Text(
+          suggestions.isEmpty ? context.t('No project chosen') : context.t('Several projects are here.'),
+          style: style,
         ),
         TextButton(onPressed: _busy ? null : _pickProject, child: Text(context.t('Choose project'))),
       ],
@@ -357,37 +396,50 @@ class _CaptureScreenState extends State<CaptureScreen> {
   Widget _buildCamera() {
     final camera = _camera;
     if (_problem != null) {
-      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(context.t(_problem!))));
+      return Center(
+        child: Padding(padding: const EdgeInsets.all(24), child: Text(context.t(_problem!))),
+      );
     }
     if (camera == null) return const Center(child: CircularProgressIndicator());
     final problem = _locationProblem;
     final (locationText, values) =
         problem ?? ('Location is accurate to {accuracy} m.', {'accuracy': _position!.accuracy.round()});
-    return Column(
-      children: [
-        Expanded(child: Center(child: CameraPreview(camera))),
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildProject(),
-              const SizedBox(height: 8),
-              Text(context.t(locationText, values)),
-              if (_position?.isMocked ?? false)
-                Text(context.t('This phone is reporting a simulated location. The capture will be labeled.')),
-              if (_usableNonce == null)
-                Text(context.t('No connection to the server. This will be an offline capture, which is lower trust.')),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: problem != null || _busy ? null : _takePhoto,
-                icon: const Icon(Icons.camera),
-                label: Text(context.t('Take photo')),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: Center(child: CameraPreview(camera))),
+          // With large text this part scrolls, so that the shutter below always stays on the screen.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * .55),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildProject(maxLines: 3),
+                  const SizedBox(height: 8),
+                  Text(context.t(locationText, values)),
+                  if (_position?.isMocked ?? false)
+                    Text(context.t('This phone is reporting a simulated location. The capture will be labeled.')),
+                  if (_usableNonce == null)
+                    Text(
+                      context.t('No connection to the server. This will be an offline capture, which is lower trust.'),
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: FilledButton.icon(
+              onPressed: problem != null || _busy ? null : _takePhoto,
+              icon: const Icon(Icons.camera),
+              label: Text(context.t('Take photo')),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -427,10 +479,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
       ],
       const SizedBox(height: 16),
       FilledButton(onPressed: _busy ? null : _save, child: Text(context.t('Sign and send'))),
-      TextButton(
-        onPressed: _busy ? null : _retake,
-        child: Text(context.t('Retake')),
-      ),
+      TextButton(onPressed: _busy ? null : _retake, child: Text(context.t('Retake'))),
     ],
   );
 }

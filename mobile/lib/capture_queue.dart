@@ -73,6 +73,8 @@ class CaptureQueue extends ChangeNotifier {
   final DeviceTrust _trust;
   final List<QueuedCapture> _captures = [];
   Future<void>? _sending;
+  final _signing = <String>{}; // being signed again for a chosen project
+  final _tried = <String>{}; // in the current run
 
   /// Newest first.
   List<QueuedCapture> get captures => List.unmodifiable(_captures.reversed);
@@ -84,8 +86,13 @@ class CaptureQueue extends ChangeNotifier {
 
   Future<void> load() async {
     await _directory.create(recursive: true);
-    final files = await _directory.list().where((f) => f.path.endsWith('.json')).toList();
+    final files = await _directory.list().toList();
+    final records = {for (final f in files) if (f.path.endsWith('.json')) f.path};
     for (final file in files) {
+      if (file.path.endsWith('.jpg') && !records.contains(file.path.replaceFirst(RegExp(r'\.jpg$'), '.json'))) {
+        await file.delete(); // the app stopped before this capture was saved
+      }
+      if (!records.contains(file.path)) continue;
       _captures.add(QueuedCapture.fromJson(jsonDecode(await File(file.path).readAsString()) as Map<String, dynamic>));
     }
     _captures.sort((a, b) => a.id.compareTo(b.id));
@@ -101,8 +108,13 @@ class CaptureQueue extends ChangeNotifier {
       capture,
       details.toManifest(deviceIdHash: await _trust.deviceIdHash(), imageSha256: sha256Hex(bytes)),
     );
-    await photoOf(capture).writeAsBytes(bytes, flush: true);
-    await _save(capture);
+    try {
+      await photoOf(capture).writeAsBytes(bytes, flush: true);
+      await _save(capture);
+    } on Exception {
+      await _deletePhoto(capture);
+      rethrow;
+    }
     _captures.add(capture);
     notifyListeners();
     return capture;
@@ -116,40 +128,65 @@ class CaptureQueue extends ChangeNotifier {
 
   Future<void> remove(QueuedCapture capture) async {
     if (capture.state == CaptureState.waiting) throw StateError('This capture has not been sent.');
+    if (_signing.contains(capture.id)) throw StateError('This capture is being signed.');
     await _recordOf(capture).delete();
     await _deletePhoto(capture);
     _captures.remove(capture);
     notifyListeners();
   }
 
-  /// Sign a capture again for one project of its contract, and queue it. Everything else stays as it was.
+  bool isSigning(QueuedCapture capture) => _signing.contains(capture.id);
+
+  /// False once the capture was removed, or while an earlier choice is being signed.
+  bool canChooseProject(QueuedCapture capture) =>
+      capture.needsProject && _captures.contains(capture) && !_signing.contains(capture.id);
+
+  /// Sign a capture again for one project of its contract, and queue it. The photo, time and location stay as
+  /// they were. The report is cleared, because it was not about this project in particular.
   /// This is safe because the server refused the capture and stored nothing.
   Future<void> chooseProject(QueuedCapture capture, String projectCode) async {
-    if (!capture.needsProject) throw StateError('This capture does not need a project.');
-    await _sign(capture, {...capture.fields, 'contract_id': projectCode});
-    capture
-      ..state = CaptureState.waiting
-      ..error = null
-      ..errorCode = null;
-    await _save(capture);
+    if (!canChooseProject(capture)) throw StateError('This capture does not need a project.');
+    _signing.add(capture.id);
     notifyListeners();
+    try {
+      await _sign(capture, {...capture.fields, 'contract_id': projectCode, 'report': null});
+      capture
+        ..state = CaptureState.waiting
+        ..error = null
+        ..errorCode = null;
+      _tried.remove(capture.id); // so that a run that is already going sends it too
+      await _save(capture);
+    } finally {
+      _signing.remove(capture.id);
+      notifyListeners();
+    }
   }
 
   Future<void> _sendAll() async {
     // Reads the list each time, so captures added during a run are sent too.
-    final tried = <String>{};
+    _tried.clear();
     while (true) {
-      final next = _captures.where((c) => c.state == CaptureState.waiting && tried.add(c.id)).firstOrNull;
+      final next = _captures.where((c) => c.state == CaptureState.waiting && !_signing.contains(c.id) && _tried.add(c.id)).firstOrNull;
       if (next == null) return;
       try {
         await _send(next);
       } on UnavailableException {
         return; // Still waiting; the next run tries again.
+      } on Exception {
+        // A problem with this capture's files or signature. It must not hold up the others.
       }
     }
   }
 
   Future<void> _send(QueuedCapture capture) async {
+    if (!await photoOf(capture).exists()) {
+      capture
+        ..state = CaptureState.rejected
+        ..error = 'The photo is no longer on this phone.'
+        ..errorCode = null;
+      await _save(capture);
+      return notifyListeners();
+    }
     try {
       capture.receipt = await _submit(capture);
       capture.state = CaptureState.sent;

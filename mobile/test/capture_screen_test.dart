@@ -31,6 +31,8 @@ void main() {
   late RecordingQueue queue;
   Completer<void>? holdNonce;
   late bool online;
+  late MemorySaved store;
+  late int total;
 
   setUp(() {
     phone = FakePhone();
@@ -40,6 +42,7 @@ void main() {
     searches = [];
     holdNonce = null;
     online = true;
+    total = 1;
   });
 
   Future<void> open(
@@ -48,19 +51,20 @@ void main() {
     CaptureTarget? target,
     bool mocked = false,
     double accuracy = 5,
+    Size size = const Size(400, 1400),
   }) async {
     tester.view
-      ..physicalSize = const Size(400, 1400)
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final trust = FakeTrust();
-    final store = MemorySaved();
+    store = MemorySaved();
     if (saved != null) await store.replace([for (final p in saved) Project.fromJson(p)]);
     final api = Api('http://server', MockClient((request) async {
       if (!online) throw const SocketException('offline');
       if (request.method == 'GET') {
         searches.add(request.url);
-        return http.Response(jsonEncode({'total': 1, 'projects': [distant]}), 200);
+        return http.Response(jsonEncode({'total': total, 'projects': [distant]}), 200);
       }
       final id = (jsonDecode(request.body) as Map)['contract_id'] as String?;
       nonceRequests.add(id);
@@ -156,6 +160,95 @@ void main() {
     expect(find.text('Synthetic school'), findsOneWidget);
   });
 
+  testWidgets('search keeps the saved match that was already showing, and says when there are more', (tester) async {
+    total = 80;
+    await open(tester, saved: [road]);
+    await tap(tester, 'Choose another');
+    await tester.enterText(find.byType(TextField), 'synthetic');
+    await settle(tester);
+    final names = [for (final t in tester.widgetList<ListTile>(find.byType(ListTile))) (t.title! as Text).data];
+    expect(names, ['Synthetic road', 'Synthetic school']);
+    expect(find.textContaining('More projects match.'), findsOneWidget);
+  });
+
+  testWidgets('does not say that nothing matches before the server answers', (tester) async {
+    online = false;
+    await open(tester);
+    await tap(tester, 'Choose project');
+    expect(find.text('No project matches.'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'school');
+    await tester.pump();
+    expect(find.text('Loading projects…'), findsOneWidget);
+    await settle(tester);
+    expect(find.text('No project matches.'), findsNothing); // unknown without a connection
+    expect(find.textContaining('could not be loaded'), findsOneWidget);
+  });
+
+  testWidgets('a project without a location is marked, and says that the photo will not count', (tester) async {
+    await open(tester, saved: [unpinned]);
+    await tap(tester, 'Choose project');
+    expect(find.textContaining('Location doubtful'), findsOneWidget);
+    await tap(tester, 'Synthetic drainage');
+    expect(find.textContaining('will not count toward a public status'), findsOneWidget);
+    await tap(tester, 'Take photo');
+    expect(find.textContaining('will not count toward a public status'), findsOneWidget);
+  });
+
+  testWidgets('suggests a project that Nearby saved after the camera opened', (tester) async {
+    await open(tester, saved: null);
+    expect(find.text('No project chosen'), findsOneWidget);
+    await store.replace([Project.fromJson(road)]);
+    phone.move(accuracy: 5, mocked: false);
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.text('Are you at Synthetic road?'), findsOneWidget);
+  });
+
+  for (final chosen in [true, false]) {
+    testWidgets('the shutter stays on a small screen with large text (chosen: $chosen)', (tester) async {
+      online = false;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final name = 'Synthetic long name ' * 15;
+      await open(
+        tester,
+        saved: [project('P-long', name: name, lat: 14.5, lon: 120.8)],
+        target: chosen ? (id: 'P-long', name: name, noLocation: true) : null,
+        size: const Size(360, 640),
+      );
+      expect(tester.takeException(), isNull); // nothing overflows
+      expect(tester.getRect(find.widgetWithText(FilledButton, 'Take photo')).bottom, lessThanOrEqualTo(640));
+      await tap(tester, 'Take photo');
+      expect(find.text(chosen ? name : 'Are you at $name?'), findsOneWidget);
+    });
+  }
+
+  testWidgets('closing the camera while it starts leaves the GPS off', (tester) async {
+    phone.holdPermission = Completer();
+    await open(tester);
+    await tester.pumpWidget(const SizedBox());
+    phone.holdPermission!.complete();
+    await settle(tester);
+    expect(phone.streams, 0);
+  });
+
+  testWidgets('hiding the app while the camera starts does not stop it from starting again', (tester) async {
+    phone.holdPermission = Completer();
+    await open(tester);
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    phone.holdPermission!.complete();
+    await settle(tester);
+    phone.move(accuracy: 5, mocked: false);
+    await settle(tester);
+    expect(phone.streams, 1);
+    expect(find.text('Location is accurate to 5 m.'), findsOneWidget);
+  });
+
   testWidgets('offline search uses the saved projects', (tester) async {
     online = false;
     await open(tester, saved: [road, distant]);
@@ -170,7 +263,7 @@ void main() {
   });
 
   testWidgets('changed before the photo: a nonce for the old project is replaced', (tester) async {
-    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road'));
+    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road', noLocation: false));
     await pick(tester, 'Change', 'Synthetic school');
     expect(nonceRequests, ['P-road', 'P-distant']);
     await tap(tester, 'Take photo');
@@ -181,7 +274,7 @@ void main() {
 
   testWidgets('changed while the nonce was on its way: the late one is not used', (tester) async {
     holdNonce = Completer();
-    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road'));
+    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road', noLocation: false));
     await pick(tester, 'Change', 'Synthetic school');
     holdNonce!.complete();
     await settle(tester);
@@ -200,7 +293,7 @@ void main() {
   });
 
   testWidgets('changed after the photo, nonce for the old project: offline, unless changed back', (tester) async {
-    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road'));
+    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road', noLocation: false));
     await tap(tester, 'Take photo');
     await pick(tester, 'Change', 'Synthetic school');
     expect(find.textContaining(offlineNotice), findsOneWidget);
@@ -213,7 +306,7 @@ void main() {
   });
 
   testWidgets('retaking after a change gives an online photo again', (tester) async {
-    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road'));
+    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road', noLocation: false));
     await tap(tester, 'Take photo');
     await pick(tester, 'Change', 'Synthetic school');
     await tap(tester, 'Retake');
@@ -223,7 +316,7 @@ void main() {
   });
 
   testWidgets('changing the project clears the report', (tester) async {
-    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road'));
+    await open(tester, saved: [road, distant], target: (id: 'P-road', name: 'Synthetic road', noLocation: false));
     await tap(tester, 'Take photo');
     await tap(tester, 'I found no project here');
     await pick(tester, 'Change', 'Synthetic road'); // the same one: keep the answer
@@ -246,6 +339,8 @@ class RecordingQueue extends CaptureQueue {
 
 class FakePhone extends GeolocatorPlatform with MockPlatformInterfaceMixin {
   final _positions = StreamController<Position>.broadcast();
+  Completer<void>? holdPermission;
+  int streams = 0;
 
   void move({required double accuracy, required bool mocked}) => _positions.add(
     Position(
@@ -266,9 +361,16 @@ class FakePhone extends GeolocatorPlatform with MockPlatformInterfaceMixin {
   @override
   Future<bool> isLocationServiceEnabled() async => true;
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async {
+    await holdPermission?.future;
+    return LocationPermission.whileInUse;
+  }
+
   @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) => _positions.stream;
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    streams++;
+    return _positions.stream;
+  }
 }
 
 class FakeCamera extends CameraPlatform with MockPlatformInterfaceMixin {

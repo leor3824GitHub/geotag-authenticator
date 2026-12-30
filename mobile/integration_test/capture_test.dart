@@ -13,13 +13,18 @@ Future<void> waitFor(WidgetTester tester, bool Function() ready, String what) as
   fail('Timed out waiting for $what');
 }
 
+final _code = find.textContaining(RegExp(r'^VT-'), skipOffstage: false);
+
+/// The newest capture is listed first. Null when there is none. A phone may already hold others.
+String? newestCode(WidgetTester tester) => _code.evaluate().isEmpty ? null : tester.widget<Text>(_code.first).data;
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('takes, signs and sends a photo', (tester) async {
     await app.main();
     await waitFor(tester, () => find.text('Enter a contract ID').evaluate().isNotEmpty, 'the home screen');
-    final before = find.textContaining(RegExp(r'^VT-'), skipOffstage: false).evaluate().length;
+    final before = newestCode(tester);
     await tester.tap(find.text('Enter a contract ID'));
     await waitFor(tester, () => find.text('Open camera').evaluate().isNotEmpty, 'the ID box');
 
@@ -42,15 +47,18 @@ void main() {
     await tester.tap(find.text('Sign and send'));
     await waitFor(
       tester,
-      () => find.textContaining(RegExp(r'^VT-')).evaluate().length > before,
+      () => newestCode(tester) != before,
       'the verification code',
     );
-    expect(find.textContaining('Offline capture'), findsNothing);
+    final newest = find.ancestor(of: _code.first, matching: find.byType(ListTile));
+    expect(find.descendant(of: newest, matching: find.textContaining('SAMPLE-0001')), findsOneWidget);
+    expect(find.descendant(of: newest, matching: find.textContaining('Offline capture')), findsNothing);
   });
 
   testWidgets('suggests the project at this place, and links it after one tap', (tester) async {
     await app.main();
     await waitFor(tester, () => find.textContaining('nearest first').evaluate().isNotEmpty, 'the projects nearby');
+    final before = newestCode(tester);
     await tester.tap(find.byIcon(Icons.photo_camera));
     await waitFor(tester, () => find.textContaining('Are you at').evaluate().isNotEmpty, 'the suggestion');
     await tester.tap(find.text('Yes'));
@@ -63,9 +71,11 @@ void main() {
     await tester.tap(find.text('Sign and send'));
     await waitFor(
       tester,
-      () => find.textContaining(RegExp(r'^VT-')).evaluate().length > 1,
+      () => newestCode(tester) != before,
       'the second verification code',
     );
-    expect(find.textContaining('Offline capture'), findsNothing);
+    final newest = find.ancestor(of: _code.first, matching: find.byType(ListTile));
+    expect(find.descendant(of: newest, matching: find.textContaining('SAMPLE-0001')), findsOneWidget);
+    expect(find.descendant(of: newest, matching: find.textContaining('Offline capture')), findsNothing);
   });
 }

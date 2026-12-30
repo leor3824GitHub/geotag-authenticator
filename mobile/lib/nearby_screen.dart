@@ -66,12 +66,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
   bool _loading = false;
   bool _locating = false;
   bool _mapReady = false;
+  bool _mapFailed = false;
+  bool _opening = false;
   int _listRequest = 0;
   int _mapRequest = 0;
   Timer? _typing;
   Timer? _moving;
 
-  bool get _offline => _savedAt != null || _problem != null;
+  bool get _offline => _savedAt != null || _problem != null || _mapFailed;
 
   @override
   void initState() {
@@ -115,10 +117,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
     }
   }
 
-  /// Puts the person in the middle of the part of the map that the list leaves free.
+  /// Puts the person near the middle of the part of the map that the list leaves free. The view is sent, and
+  /// loads map images, so it is centred on the rounded place; only the marker is exact.
   void _showHere() {
     if (!_mapReady || _here == null) return;
-    _map.move(_here!, 13, offset: Offset(0, -_map.camera.nonRotatedSize.height * _peek / 2));
+    _map.move(roundedPlace(_here!), 13, offset: Offset(0, -_map.camera.nonRotatedSize.height * _peek / 2));
   }
 
   void _say(String message) {
@@ -139,7 +142,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
       if (!mounted || request != _listRequest) return;
       // The server sorted by the rounded location, so finish the order here.
       final projects = _sorted(page.projects);
-      if (!more && here != null && filters.isEmpty) unawaited(widget.saved.replace(projects));
+      if (!more && here != null && filters.isEmpty) unawaited(widget.saved.replace(page.projects)); // not in the exact order, which would show where the person was
       setState(() {
         _projects = more ? [..._projects, ...projects] : projects;
         _total = page.total;
@@ -180,7 +183,12 @@ class _NearbyScreenState extends State<NearbyScreen> {
       } on Exception {
         content = null; // the saved projects are drawn instead, if there are any
       }
-      if (mounted && request == _mapRequest) setState(() => _content = content);
+      if (mounted && request == _mapRequest) {
+        setState(() {
+          _content = content;
+          _mapFailed = content == null;
+        });
+      }
     });
   }
 
@@ -236,10 +244,23 @@ class _NearbyScreenState extends State<NearbyScreen> {
   }
 
   Future<void> _openPin(MapPin pin) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      final project = await _findPinned(pin);
+      // The person may have opened the camera meanwhile.
+      if (project == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      unawaited(_openProject(project));
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<Project?> _findPinned(MapPin pin) async {
     var chosen = pin.projects.first;
     if (pin.projects.length > 1) {
       final choice = await chooseProject(context, context.t('Several projects are at this point'), pin.projects);
-      if (choice == null) return;
+      if (choice == null) return null;
       chosen = choice;
     }
     // The map only knows the name, so look for the rest.
@@ -251,7 +272,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
         project = null;
       }
     }
-    await _openProject(project ?? Project(code: chosen.code, name: chosen.name, location: pin.point));
+    return project ?? Project(code: chosen.code, name: chosen.name, location: pin.point);
   }
 
   Future<void> _openProject(Project project) async {
@@ -261,7 +282,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
       isScrollControlled: true,
       builder: (_) => _ProjectCard(project: project, distance: _distance(project)),
     );
-    if (take ?? false) widget.onTakePhoto((id: project.code, name: project.name));
+    if (take ?? false) widget.onTakePhoto(project.target);
   }
 
   void _toggleSheet() {
@@ -304,6 +325,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
           ),
         ),
         _buildSearch(),
+        if (_opening) const Positioned(left: 0, right: 0, top: 0, child: LinearProgressIndicator()),
         DraggableScrollableSheet(
           controller: _sheet,
           initialChildSize: _peek,
@@ -410,7 +432,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
           if (_content case final content?) ...[
             for (final cluster in content.clusters) _clusterMarker(cluster),
             for (final pin in content.pins) _pinMarker(pin),
-          ] else if (_savedAt != null)
+          ] else if (_savedAt != null || _mapFailed)
             for (final p in _projects)
               if (p.location != null) _pinMarker((point: p.location!, projects: [p.pinned])),
         ],
@@ -580,6 +602,8 @@ class _NearbyScreenState extends State<NearbyScreen> {
               'date': numbers.formatMediumDate(savedAt.toLocal()),
             }),
           ),
+        if (_mapFailed && _savedAt == null && _problem == null)
+          Text(context.t('The map could not be loaded. Check your connection.')),
         Wrap(
           spacing: 16,
           children: [
@@ -607,6 +631,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             context.t('Your location is sent rounded to about 1 km, only to find projects near you.'),
             style: text.bodySmall,
           ),
+        Text(context.t('An independent tool, not an official government portal.'), style: text.bodySmall),
         const Divider(height: 16),
       ],
     );
@@ -619,18 +644,16 @@ class _NearbyScreenState extends State<NearbyScreen> {
       title: Text(p.name, maxLines: 3, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
-          if (p.location == null) context.t(_noLocation(p)),
+          if (p.location == null) context.t(p.noLocationText),
           if (distance.isFinite) context.t('{distance} away', {'distance': distanceText(distance)}),
           if (p.place.isNotEmpty) p.place,
-          if (p.photoCount > 0) context.t('Has signed photos'),
+          if (p.hasPhotos) context.t('Has signed photos'),
         ].join(' · '),
       ),
       onTap: () => _openProject(p),
     );
   }
 }
-
-String _noLocation(Project p) => p.locationNote == 'doubtful' ? 'Location doubtful' : 'No usable location';
 
 class _ProjectCard extends StatelessWidget {
   const _ProjectCard({required this.project, required this.distance});
@@ -656,16 +679,15 @@ class _ProjectCard extends StatelessWidget {
               if (p.contractId != null) context.t('Contract ID {id}', {'id': p.contractId!}),
               context.t('Project code {id}', {'id': p.code}),
               if (distance.isFinite) context.t('{distance} away', {'distance': distanceText(distance)}),
-              p.photoCount == 1
-                  ? context.t('{n} signed photo', {'n': 1})
-                  : context.t('{n} signed photos', {'n': p.photoCount}),
+              if (p.photoCount case final count?)
+                count == 1 ? context.t('{n} signed photo', {'n': 1}) : context.t('{n} signed photos', {'n': count}),
             ])
               if (line.isNotEmpty) Text(line),
             const SizedBox(height: 12),
             Text(
               p.location == null
                   ? [
-                      context.t(_noLocation(p)),
+                      context.t(p.noLocationText),
                       context.t('You can send a photo, but it will not count toward a public status.'),
                     ].join('. ')
                   : context.t('The recorded location is copied from the source and may be wrong.'),

@@ -52,7 +52,7 @@ class Project {
     this.location,
     this.locationNote,
     this.geofenceM,
-    this.photoCount = 0,
+    this.photoCount,
   });
 
   /// Reads the server's answer, and [toJson]'s copy of it.
@@ -87,7 +87,10 @@ class Project {
 
   /// Radius of the project's area, in metres.
   final double? geofenceM;
-  final int photoCount;
+
+  /// Null when the server could not be asked.
+  final int? photoCount;
+  bool get hasPhotos => (photoCount ?? 0) > 0;
 
   String get place => cities.isEmpty ? province ?? region ?? '' : cities.join('; ');
 
@@ -151,7 +154,7 @@ class ProjectFilters {
         same(region, p.region) &&
         same(province, p.province) &&
         (infraType == null || (infraType == notStated ? p.infraTypes.isEmpty : p.infraTypes.contains(infraType))) &&
-        (hasPhotos == null || hasPhotos == p.photoCount > 0);
+        (hasPhotos == null || hasPhotos == p.hasPhotos);
   }
 }
 
