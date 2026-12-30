@@ -149,4 +149,4 @@ The Android capture app, at a simulated location:
 
 ## License
 
-Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms: project records imported from Project DIME, Department of Budget and Management. Map data © OpenStreetMap contributors.
+Source code: [GPL-3.0-or-later](LICENSE), with an [additional permission](LICENSE-EXCEPTION.md) to combine it with Google's Play Integrity and location libraries. External project data stays under its publishers' terms: project records imported from Project DIME, Department of Budget and Management. Map data © OpenStreetMap contributors.
