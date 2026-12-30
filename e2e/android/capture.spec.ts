@@ -74,4 +74,24 @@ test('takes, signs and sends a photo, labeled as simulated', async ({ request })
   expect(capture).toMatchObject({
     contract_id: 'SAMPLE-0001', capture_mode: 'ONLINE', is_mock_location: true, attestation_status: 'UNAVAILABLE',
   });
+
+  // The shared file is the signed one, without the details a camera adds.
+  await phone.tap('Share photo');
+  await phone.see(/Look for faces/);
+  await phone.tap('Continue');
+  await phone.seeShareSheet();
+  const shared = await phone.sharedPhoto();
+  await phone.back();
+  expect(shared.name).toBe(`${code}.jpg`);
+  const check = await request.post(`${SERVER}/v1/verify/image`, {
+    multipart: { image: { name: shared.name, mimeType: 'image/jpeg', buffer: shared.bytes } },
+  });
+  expect(await check.json()).toMatchObject({ status: 'CRYPTO_VERIFIED', capture: { verification_code: code } });
+  expect(shared.bytes.includes(new Date().getFullYear() + ':')).toBe(false); // how EXIF writes a time
+
+  await phone.tap('Delete or remove');
+  await phone.tap('Delete photo, keep code');
+  await phone.tap('Delete');
+  await phone.see(new RegExp(code));
+  expect((await phone.controls()).some((c) => c.label.includes('Share photo'))).toBe(false);
 });

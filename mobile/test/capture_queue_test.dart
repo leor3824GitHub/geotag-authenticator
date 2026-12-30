@@ -11,6 +11,8 @@ import 'package:geotag_capture/manifest.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'photo_file_test.dart' show exif, plainJpeg, segment, withSegments;
+
 class FakeTrust implements DeviceTrust {
   @override
   Future<Uint8List> publicKey() async => Uint8List.fromList([1, 2, 3]);
@@ -45,8 +47,8 @@ void main() {
     FakeTrust(),
   );
 
-  Future<QueuedCapture> addCapture({String? nonce = 'a-nonce-of-enough-length', Report? report}) async {
-    final photo = await File('${directory.path}/photo.jpg').writeAsBytes([9, 8, 7]);
+  Future<QueuedCapture> addCapture({String? nonce = 'a-nonce-of-enough-length', Report? report, List<int>? photoBytes}) async {
+    final photo = await File('${directory.path}/photo.jpg').writeAsBytes(photoBytes ?? plainJpeg);
     return queue.add(
       photo,
       CaptureDetails(
@@ -71,14 +73,109 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  test('sends a capture, keeps the receipt and deletes the photo', () async {
+  test('sends a capture, and keeps the receipt and the exact photo, also after a restart', () async {
     final capture = await addCapture();
-    expect(queue.photoOf(capture).existsSync(), isTrue);
+    expect(queue.hasSentPhoto(capture), isFalse); // someone else could sign a copy first
     await queue.sendWaiting();
     expect(capture.state, CaptureState.sent);
     expect(capture.receipt!.code, 'VT-8K2M-9P');
-    expect(queue.photoOf(capture).existsSync(), isFalse);
     expect(bodies.single, contains(capture.manifest));
+    queue = newQueue();
+    await queue.load();
+    final after = queue.captures.single;
+    expect(queue.hasSentPhoto(after), isTrue);
+    expect(sha256Hex(queue.photoOf(after).readAsBytesSync()), after.fields['image_sha256']);
+  });
+
+  test('signs and sends the photo without its hidden details', () async {
+    final capture = await addCapture(photoBytes: withSegments([segment(0xE1, exif(rotation: 1))]));
+    expect(capture.fields['image_sha256'], sha256Hex(plainJpeg));
+    await queue.sendWaiting();
+    expect(bodies.single, isNot(contains('SecretPhone')));
+    expect(queue.photoOf(capture).readAsBytesSync(), plainJpeg);
+  });
+
+  test('does not sign a file that is not a photo', () async {
+    await expectLater(addCapture(photoBytes: [9, 8, 7]), throwsFormatException);
+    expect(queue.captures, isEmpty);
+    expect(Directory('${directory.path}/queue').listSync(), isEmpty);
+  });
+
+  /// Rewrites a stored record as the version before cleaning left it.
+  void makeOld(QueuedCapture capture) {
+    queue.photoOf(capture).writeAsBytesSync(withSegments([segment(0xE1, exif(rotation: 1))]));
+    final record = File(queue.photoOf(capture).path.replaceFirst('.jpg', '.json'));
+    final fields = jsonDecode(record.readAsStringSync()) as Map<String, dynamic>..remove('is_cleaned');
+    record.writeAsStringSync(jsonEncode(fields));
+  }
+
+  test('a photo signed before cleaning existed is sent unchanged, then deleted', () async {
+    makeOld(await addCapture());
+    queue = newQueue();
+    await queue.load();
+    await queue.sendWaiting();
+    final capture = queue.captures.single;
+    expect(bodies.single, contains('SecretPhone'));
+    expect((capture.state, queue.photoOf(capture).existsSync()), (CaptureState.sent, false));
+  });
+
+  test('an uncleaned photo left by a crash after sending is deleted at the next start', () async {
+    final capture = await addCapture();
+    await queue.sendWaiting();
+    makeOld(capture);
+    queue = newQueue();
+    await queue.load();
+    expect(queue.hasSentPhoto(queue.captures.single), isFalse);
+    expect(queue.photoOf(capture).existsSync(), isFalse);
+    expect(queue.captures.single.receipt!.code, 'VT-8K2M-9P');
+  });
+
+  test('keeps the photo while its receipt cannot be saved, because the code would be lost', () async {
+    final capture = await addCapture();
+    // A folder in the way makes saving the record fail, as full storage would.
+    final blocker = Directory('${queue.photoOf(capture).path.replaceFirst('.jpg', '.json')}.tmp')..createSync();
+    await queue.sendWaiting();
+    expect(capture.state, CaptureState.sent);
+    await expectLater(queue.deletePhoto(capture), throwsA(isA<FileSystemException>()));
+    await expectLater(queue.deleteSentPhotos(), throwsA(isA<FileSystemException>()));
+    expect(queue.photoOf(capture).existsSync(), isTrue);
+    blocker.deleteSync();
+    await queue.deletePhoto(capture);
+    queue = newQueue();
+    await queue.load();
+    expect(queue.captures.single.receipt!.code, 'VT-8K2M-9P');
+  });
+
+  test('deletes a sent photo and keeps its code', () async {
+    final capture = await addCapture();
+    await expectLater(queue.deletePhoto(capture), throwsStateError);
+    await queue.sendWaiting();
+    await queue.deletePhoto(capture);
+    queue = newQueue();
+    await queue.load();
+    final after = queue.captures.single;
+    expect((queue.hasSentPhoto(after), after.receipt!.code), (false, 'VT-8K2M-9P'));
+  });
+
+  test('deletes all sent photos, but none that is waiting or was refused', () async {
+    final sent = [await addCapture(), await addCapture()];
+    await queue.sendWaiting();
+    final notSent = await addCapture();
+    respond = () => refused(404, 'project_not_found');
+    await queue.sendWaiting();
+    final waiting = await addCapture();
+    await queue.deleteSentPhotos();
+    expect(sent.any((c) => queue.photoOf(c).existsSync()), isFalse);
+    expect([notSent, waiting].every((c) => queue.photoOf(c).existsSync()), isTrue);
+    expect([notSent, waiting].any(queue.hasSentPhoto), isFalse);
+    expect(queue.captures, hasLength(4));
+  });
+
+  test('removing a sent capture deletes its photo too', () async {
+    final capture = await addCapture();
+    await queue.sendWaiting();
+    await queue.remove(capture);
+    expect(Directory('${directory.path}/queue').listSync(), isEmpty);
   });
 
   for (final (name, response) in [
@@ -149,7 +246,7 @@ void main() {
     await queue.chooseProject(again, 'P-2');
     expect(again.fields, {...before, 'contract_id': 'P-2'});
     expect(utf8.decode(base64Decode(again.signature)), 'signed:${again.manifest}');
-    expect(queue.photoOf(again).readAsBytesSync(), [9, 8, 7]);
+    expect(queue.photoOf(again).readAsBytesSync(), plainJpeg);
 
     respond = accepted;
     await queue.sendWaiting();

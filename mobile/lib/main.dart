@@ -13,6 +13,7 @@ import 'device_trust.dart';
 import 'home_screen.dart';
 import 'language.dart';
 import 'location.dart';
+import 'photo_export.dart';
 import 'saved_projects.dart';
 import 'theme.dart';
 
@@ -24,7 +25,9 @@ Future<void> main() async {
   final support = await getApplicationSupportDirectory();
   final queue = CaptureQueue(Directory('${support.path}/captures'), api, trust);
   final appearance = Appearance(File('${support.path}/appearance'));
-  await Future.wait([queue.load(), appearance.load(), getTemporaryDirectory().then(deleteUnsignedPhotos)]);
+  final cache = await getTemporaryDirectory();
+  final export = PhonePhotoExport(notice: File('${support.path}/share_notice_read'), cache: cache);
+  await Future.wait([queue.load(), appearance.load(), deleteUnsignedPhotos(cache), export.deleteCopies()]);
   runApp(
     CaptureApp(
       api: api,
@@ -32,6 +35,7 @@ Future<void> main() async {
       trust: trust,
       saved: SavedProjects(File('${support.path}/nearby_projects.json')),
       location: PhoneLocation(),
+      export: export,
       appearance: appearance,
     ),
   );
@@ -45,6 +49,7 @@ class CaptureApp extends StatelessWidget {
     required this.trust,
     required this.saved,
     required this.location,
+    required this.export,
     this.tiles,
     Appearance? appearance,
   }) : appearance = appearance ?? Appearance();
@@ -54,6 +59,7 @@ class CaptureApp extends StatelessWidget {
   final DeviceTrust trust;
   final SavedProjects saved;
   final LocationSource location;
+  final PhotoExport export;
   final Appearance appearance;
 
   /// Replaces the map images in tests.
@@ -78,6 +84,7 @@ class CaptureApp extends StatelessWidget {
       trust: trust,
       saved: saved,
       location: location,
+      export: export,
       appearance: appearance,
       tiles: tiles,
     ),

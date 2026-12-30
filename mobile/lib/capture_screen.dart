@@ -317,12 +317,18 @@ class _CaptureScreenState extends State<CaptureScreen> {
         ),
       );
       if (mounted) Navigator.of(context).pop();
-    } on Exception {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.t('The photo could not be signed and saved. Check free storage and try again.')),
+          content: Text(
+            context.t(
+              e is FormatException
+                  ? 'The photo file is damaged. Retake the photo.'
+                  : 'The photo could not be signed and saved. Check free storage and try again.',
+            ),
+          ),
         ),
       );
     }

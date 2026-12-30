@@ -125,6 +125,22 @@ export class Phone {
     }
   }
 
+  /** The name and content of the photo last handed to the share sheet. Only debug builds allow this. */
+  async sharedPhoto(): Promise<{ name: string; bytes: Buffer }> {
+    const name = (await this.shell(`run-as ${APP} ls cache/share_plus`)).trim();
+    const text = await this.shell(`run-as ${APP} base64 cache/share_plus/${name}`);
+    return { name, bytes: Buffer.from(text, 'base64') };
+  }
+
+  /** Waits until Android's share sheet is in front. */
+  async seeShareSheet(): Promise<void> {
+    const end = Date.now() + 15_000;
+    while (!/topResumedActivity=.*Chooser/i.test(await this.shell('dumpsys activity activities'))) {
+      if (Date.now() > end) throw new Error('The share sheet did not open.');
+      await sleep(250);
+    }
+  }
+
   // Acting
 
   async tap(label: Label, options?: { timeout?: number; className?: string }): Promise<void> {

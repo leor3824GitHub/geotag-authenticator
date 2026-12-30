@@ -20,11 +20,11 @@ The app is built with Flutter, Android first, with iOS to follow.
 - `phone_id_hash` is made in `PhoneId.kt`. Never send, store or log the raw `ANDROID_ID`.
 - Build the canonical manifest string once. Sign, store and send that same string.
 - Test the canonical JSON code against `backend/tests/manifest_v1.json`.
-- Hash the final image file, and upload that file unchanged. Any later resize, rotation or metadata edit breaks the match.
+- Clean the photo with `cleanJpeg` first, then hash that final file, and upload and share it unchanged. Any later resize, rotation or metadata edit breaks the match.
 
 ## Capture
 
-- Use the live camera only. Offer no gallery, file picker or share-in route.
+- Use the live camera only. Offer no gallery, file picker or share-in route. `flutter_file_dialog` can also pick files: use only its `saveFile`.
 - Report mock location truthfully in `is_mock_location`; the server labels it.
 - Show the current GPS accuracy, and block capture when it is worse than 50 m, since the server will reject it.
 - Capture time is UTC in the form `2026-01-10T04:00:00Z`.
@@ -36,7 +36,8 @@ The app is built with Flutter, Android first, with iOS to follow.
 - If the server refuses an online capture with `nonce_invalid`, sign it again with a null nonce and send it as offline. This is safe only because the server looks for an identical capture before it refuses the nonce; keep that order in `submit_capture`.
 - Resend an identical submission after a timeout. The server returns the original receipt with status 200.
 - Retry network errors, 5xx, 429 and any response not in the API's error format (it may come from a proxy). A 4xx refusal in the API's format is final: show it to the user.
-- Keep queued photos in private app storage, and delete them once the receipt is saved. At startup, delete camera photos that were never signed (`camera_cache.dart`).
+- Keep photos in private app storage, also after sending, until the person deletes them. At startup, delete camera photos that were never signed (`camera_cache.dart`) and copies made for sharing (`photo_export.dart`).
+- Offer sharing and saving only once the server has the capture. Never show another app the internal file name, which holds the exact time.
 
 ## Tests
 

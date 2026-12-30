@@ -25,7 +25,7 @@ keyAlias=geotag
 keyPassword=...
 ```
 
-Keep a backup of the key and its password somewhere safe, away from this computer. Without them, an installed app can never be updated, only removed and installed again, which deletes unsent photos. Never commit or share either one.
+Keep a backup of the key and its password somewhere safe, away from this computer. Without them, an installed app can never be updated, only removed and installed again, which deletes the photos kept in it. Never commit or share either one.
 
 Keep the same key: Android's ID for the app, and so `phone_id_hash`, depends on it. With Play App Signing, Google signs the app that people get, so that copy has another ID than one you install yourself.
 
@@ -62,6 +62,8 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 | --- | --- |
 | `lib/manifest.dart` | The signed manifest; must match `backend/manifest.py` |
 | `lib/capture_queue.dart` | Signing, private storage, sending and retries |
+| `lib/photo_file.dart` | Removing hidden details from a photo before it is signed |
+| `lib/photo_export.dart` | Sharing and saving the exact signed photo |
 | `lib/device_trust.dart` | Interface to each platform's signing key and attestation |
 | `android/.../PlayIntegrity.kt` | Google Play's check of the phone and app |
 | `lib/api.dart` | Server calls |
@@ -82,6 +84,13 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 - The nearest 100 projects are saved in private storage for offline use. Each set replaces the last one.
 - The camera compares its position with those saved projects on the phone, so a suggestion sends nothing. `backend/tests/geofence_v1.json` checks that the phone and the server agree near the edge of an area.
 - Map images come from OpenStreetMap's public servers, which are [not meant for heavy use](https://operations.osmfoundation.org/policies/tiles/). Choose another tile provider before a large public launch.
+
+## Photos
+
+- Before signing, the app removes hidden details from the photo file, such as the exact time, phone model and thumbnail. It keeps only what is needed to show the picture, such as the rotation and color profile, and does not compress the picture again.
+- A sent photo stays in the app's private storage until the person deletes it. Removing the app deletes it too.
+- Sharing and saving give away the exact signed file, named after its code, and need no storage permission. Only sent photos can be shared.
+- Many chat apps compress photos. To keep an exact match, save the photo and send it as a file or document.
 
 ## Light and dark
 
