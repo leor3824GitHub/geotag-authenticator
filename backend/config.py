@@ -42,6 +42,9 @@ class Settings:
     seed_file: str = "seed_projects.sample.json"  # relative to backend/
     sign_in: dict[str, tuple[str, str]] = field(default_factory=dict, repr=False)  # holds secrets
     maintainers: frozenset[str] = frozenset()  # such as "github:12345"
+    # Requests a minute from one network address. Generous, because many phones can share a mobile network's address.
+    rate_limits: dict[str, int] = field(
+        default_factory=lambda: {"captures": 60, "files": 30, "sign_in": 30, "other": 300})
 
     @classmethod
     def from_env(cls) -> "Settings":

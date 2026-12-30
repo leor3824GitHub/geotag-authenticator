@@ -89,7 +89,7 @@ def attestor():
 
 @pytest.fixture(scope="session")
 def app_client(database_url, attestor):
-    with TestClient(create_app(Settings(database_url=database_url, seed_file=TEST_SEED), attestor)) as client:
+    with TestClient(create_app(Settings(database_url=database_url, seed_file=TEST_SEED, rate_limits={}), attestor)) as client:
         yield client
 
 
@@ -177,7 +177,7 @@ def sites():
 def make_browser(database_url, attestor, sites, client, db):
     db.execute("TRUNCATE accounts CASCADE")
     settings = Settings(
-        database_url=database_url, seed_file=TEST_SEED, public_base_url=BASE,
+        database_url=database_url, seed_file=TEST_SEED, public_base_url=BASE, rate_limits={},
         sign_in={"github": ("gh-id", "gh-secret"), "google": ("go-id", "go-secret")},
         maintainers=frozenset({"github:101"}),
     )

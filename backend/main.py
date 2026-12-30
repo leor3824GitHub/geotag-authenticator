@@ -19,6 +19,7 @@ from config import Settings
 from errors import api_error
 from imaging import hash_image
 from manifest import ContractId, Sha256Hex, parse_manifest, verify_signature
+from ratelimit import RateLimiter
 
 WEB_PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             pool.close()
 
     app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
+    app.add_middleware(RateLimiter, limits=settings.rate_limits)
     app.include_router(signin.create_router(settings, pool, fetch))
     app.include_router(uploads.create_router(settings, pool))
 

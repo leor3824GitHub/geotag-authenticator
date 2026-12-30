@@ -25,6 +25,8 @@ services:
       <<: *db-env
       ATTESTATION_MODE: dev
       PUBLIC_BASE_URL: http://localhost:8000
+      # Behind a reverse proxy, set its address, or all visitors share one rate limit.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Optional sign-in. Set these in .env, which git ignores.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}

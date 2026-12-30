@@ -50,7 +50,7 @@ Measured on the DIME export of 2026-12-30.
 
 - **Billboards.** Confirm on one or two real billboards that the printed ID is the export's contract ID. The plan assumes so.
 - **DIME's terms.** Nobody has checked yet whether they allow public display of these fields. Settle this before any public deployment.
-- **Rate limiting.** There is none. The map endpoint is called often, so add limits before any public deployment.
+- **Rate limiting.** Built in `backend/ratelimit.py`, per network address. Check the limits against real use, since many phones can share a mobile network's address.
 - **OpenStreetMap tiles.** The public tile servers are for light use. Choose a tile provider before a wide release.
 
 ## For every phase

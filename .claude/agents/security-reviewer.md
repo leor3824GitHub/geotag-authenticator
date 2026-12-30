@@ -41,7 +41,7 @@ Assume an attacker who controls their phone, app and every request, and gains if
 
 ## Known gaps
 
-Mention these only if the change affects them: Play Integrity is not built, there is no rate limiting, and reinstalling the app may create a new device identity.
+Mention these only if the change affects them: Play Integrity is not built, rate limits are only per network address and counted in memory, and reinstalling the app may create a new device identity.
 
 ## Report
 

@@ -51,7 +51,7 @@ def script_text():
 
 def server_text():
     errors = set()
-    for name in ("imaging.py", "uploads.py"):
+    for name in ("imaging.py", "ratelimit.py", "uploads.py"):
         source = (WEB_PAGE.parent.parent / "backend" / name).read_text(encoding="utf-8")
         found = set(re.findall(r'api_error\(\d+, "\w+", "([^"]+)"\)', source))
         assert found, name

@@ -116,6 +116,12 @@ Checking and taking photos never needs an account. Sign-in is for people who upl
 
 The server stores the provider's account ID, the public name the person chooses and, while they are signed in, their GitHub username. It asks for no email address.
 
+## Rate limits
+
+Each network address has a limit per minute: 60 captures and capture challenges, 30 photo checks and project data uploads, 30 sign-in requests, and 300 other API requests. After that the API answers `429` with a `Retry-After` header, and the phone app keeps its photos and tries again later. Addresses are kept in memory only, and are not logged by the limiter.
+
+Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` in `.env` to the proxy's address. Otherwise all visitors share one limit. Set it only to a proxy you run, because anyone listed there can claim any address. The counts assume one server process.
+
 ## Screenshots
 
 The web verifier with the synthetic seed projects (no real project data):
