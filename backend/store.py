@@ -1,7 +1,9 @@
 """Database access. Callers own the transaction."""
 
 import json
+import math
 import secrets
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from psycopg import Connection
@@ -37,12 +39,19 @@ PROJECT_FIELDS = """
 CONTRACT_FIELDS = """
     contract_status, status_as_of, contract_cost, target_start, target_end, actual_start, actual_end
 """
+HAS_PHOTOS = "EXISTS (SELECT 1 FROM captures WHERE contract_id = p.contract_id)"
 SEED_DEFAULTS = {
     "source_contract_id": None, "source_name": None, "source_retrieved": None, "location_note": None,
     "region": None, "province": None, "district": None, "cities": [], "infra_types": [],
     "contract_status": None, "status_as_of": None, "contract_cost": None,
     "target_start": None, "target_end": None, "actual_start": None, "actual_end": None,
 }
+
+NOT_STATED = "none"  # the filter value for projects whose source leaves the field blank
+CELLS_PER_TILE = 4  # grid cells are a quarter of a 256-pixel map tile, about 64 pixels
+MAX_CELLS_ACROSS = 64  # larger areas use bigger cells, which bounds the size of a response
+PIN_ZOOM = 16  # from here on, every project gets its own pin
+MAX_PINS = 500
 
 # Either ID of a project, in any case.
 HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id) = upper(%(id)s::text))"
@@ -95,19 +104,60 @@ def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
     return project
 
 
+@dataclass(frozen=True)
+class Filters:
+    """Which projects to include. The list, the map and the filter counts share it, so that they agree."""
+
+    words: tuple[str, ...] = ()
+    region: str | None = None
+    province: str | None = None
+    city: str | None = None
+    infra_type: str | None = None
+    contract_status: str | None = None
+    has_photos: bool | None = None
+    located: bool | None = None
+
+    def sql(self) -> tuple[str, dict]:
+        """A condition on `projects p`, and its parameters. Values never enter the SQL text."""
+        escaped = [w.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_") for w in self.words]
+        conditions = [
+            "concat_ws(' ', contract_id, source_contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])"
+        ]
+        params: dict = {"patterns": [f"%{w}%" for w in escaped]}
+        for column in ("region", "province", "contract_status"):
+            value = getattr(self, column)
+            if value == NOT_STATED:
+                conditions.append(f"{column} IS NULL")
+            elif value is not None:
+                conditions.append(f"{column} = %({column})s")
+                params[column] = value
+        for name, column in (("city", "cities"), ("infra_type", "infra_types")):
+            value = getattr(self, name)
+            if value == NOT_STATED:
+                conditions.append(f"{column} = '{{}}'")
+            elif value is not None:
+                conditions.append(f"%({name})s = ANY({column})")
+                params[name] = value
+        if self.has_photos is not None:
+            conditions.append(f"{HAS_PHOTOS} = %(has_photos)s")
+            params["has_photos"] = self.has_photos
+        if self.located is not None:
+            conditions.append("(location IS NOT NULL) = %(located)s")
+            params["located"] = self.located
+        return " AND ".join(conditions), params
+
+
 def search_projects(
-    conn: Connection, words: list[str], either_id: str | None, lat: float | None, lon: float | None, limit: int
+    conn: Connection, filters: Filters, either_id: str | None, lat: float | None, lon: float | None,
+    limit: int, offset: int,
 ) -> dict:
-    """Projects containing every word, and with the ID if given. Nearest first when a location is given, or by name.
+    """Projects that pass the filters, and with the ID if given. Nearest first when a location is given, or by name.
 
     Projects without a location come last when sorting by distance.
     """
-    escaped = [w.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_") for w in words]
-    params = {"patterns": [f"%{w}%" for w in escaped], "id": either_id, "lat": lat, "lon": lon, "limit": limit}
-    matches = """
-        FROM projects p
-        WHERE concat_ws(' ', contract_id, source_contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])
-    """
+    where, params = filters.sql()
+    params |= {"id": either_id, "lat": lat, "lon": lon, "limit": limit, "offset": offset}
+    matches = f"FROM projects p WHERE {where}"
     if either_id is not None:
         matches += f" AND {HAS_ID}"
     total = conn.execute(f"SELECT count(*) AS total {matches}", params).fetchone()["total"]
@@ -117,11 +167,104 @@ def search_projects(
         {matches}
         ORDER BY ST_Distance(location, ST_Point(%(lon)s::float8, %(lat)s::float8, 4326)::geography),
                  name, contract_id
-        LIMIT %(limit)s
+        LIMIT %(limit)s OFFSET %(offset)s
         """,
         params,
     ).fetchall()
     return {"total": total, "projects": projects}
+
+
+def map_projects(
+    conn: Connection, filters: Filters, west: float, south: float, east: float, north: float, zoom: int
+) -> dict:
+    """Clusters and pins for an area, widened to whole grid cells.
+
+    The grid depends only on the zoom, so clusters stay put while the map moves, and areas that meet on a
+    cell edge count each project once.
+    """
+    while True:
+        cell = 360 / 2**zoom / CELLS_PER_TILE
+        x0, x1 = math.floor(west / cell), math.ceil(east / cell)
+        y0, y1 = math.floor(south / cell), math.ceil(north / cell)
+        if max(x1 - x0, y1 - y0) <= MAX_CELLS_ACROSS or zoom == 0:
+            break
+        zoom -= 1
+
+    where, params = filters.sql()
+    params |= {"cell": cell, "x0": x0, "x1": x1, "y0": y0, "y1": y1}
+
+    def groups(by: str) -> list[dict]:
+        # The envelope lets the index narrow the search. It is one cell too wide, and floor() decides.
+        return conn.execute(
+            f"""
+            WITH located AS (
+                SELECT contract_id, name, {HAS_PHOTOS} AS has_photos,
+                       ST_X(location::geometry) AS lon, ST_Y(location::geometry) AS lat
+                FROM projects p
+                WHERE location::geometry && ST_MakeEnvelope(
+                          (%(x0)s - 1) * %(cell)s::float8, (%(y0)s - 1) * %(cell)s::float8,
+                          (%(x1)s + 1) * %(cell)s::float8, (%(y1)s + 1) * %(cell)s::float8, 4326)
+                  AND {where}
+            ), cells AS (
+                SELECT *, floor(lon / %(cell)s::float8) AS x, floor(lat / %(cell)s::float8) AS y FROM located
+            )
+            SELECT count(*) AS count, round(avg(lat)::numeric, 7)::float8 AS latitude,
+                   round(avg(lon)::numeric, 7)::float8 AS longitude,
+                   min(lon) AS west, min(lat) AS south, max(lon) AS east, max(lat) AS north,
+                   CASE WHEN min(lon) = max(lon) AND min(lat) = max(lat) THEN
+                       json_agg(json_build_object('contract_id', contract_id, 'name', name, 'has_photos', has_photos)
+                                ORDER BY name, contract_id)
+                   END AS projects
+            FROM cells
+            WHERE x >= %(x0)s AND x < %(x1)s AND y >= %(y0)s AND y < %(y1)s
+            GROUP BY {by} ORDER BY {by}
+            """,
+            params,
+        ).fetchall()
+
+    rows = groups("lon, lat") if zoom >= PIN_ZOOM else []
+    if zoom < PIN_ZOOM or sum(row["count"] for row in rows) > MAX_PINS:
+        rows = groups("x, y")
+    unlocated = conn.execute(
+        f"SELECT count(*) AS n FROM projects p WHERE location IS NULL AND {where}", params
+    ).fetchone()["n"]
+    return {
+        "total": sum(row["count"] for row in rows),
+        "unlocated": unlocated,
+        # Projects at one point share a pin, since zooming in could not separate them.
+        "pins": [{k: row[k] for k in ("latitude", "longitude", "projects")} for row in rows if row["projects"]],
+        "clusters": [
+            {k: row[k] for k in ("latitude", "longitude", "count", "west", "south", "east", "north")}
+            for row in rows if not row["projects"]
+        ],
+    }
+
+
+def filter_choices(conn: Connection, filters: Filters) -> dict:
+    """Values to filter by, with project counts. Each list ignores its own filter, so a choice can be changed."""
+
+    def choices(name: str, value_sql: str) -> list[dict]:
+        where, params = replace(filters, **{name: None}).sql()
+        return conn.execute(
+            f"""
+            SELECT coalesce(value, '{NOT_STATED}') AS value, count(*) AS count
+            FROM (SELECT {value_sql} AS value FROM projects p WHERE {where}) v
+            GROUP BY value ORDER BY value NULLS LAST
+            """,
+            params,
+        ).fetchall()
+
+    def each(column: str) -> str:
+        return f"unnest(CASE WHEN {column} = '{{}}' THEN ARRAY[NULL::text] ELSE {column} END)"
+
+    return {
+        "regions": choices("region", "region"),
+        "provinces": choices("province", "province"),
+        # There are over a thousand cities, so wait for a province.
+        "cities": choices("city", each("cities")) if filters.province else [],
+        "infra_types": choices("infra_type", each("infra_types")),
+        "contract_statuses": choices("contract_status", "contract_status"),
+    }
 
 
 def get_consensus(conn: Connection, contract_id: str, tz: str) -> dict:

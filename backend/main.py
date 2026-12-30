@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, Query, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -37,6 +37,27 @@ IMAGE_MESSAGES = {
 class ChallengeRequest(BaseModel):
     device_id_hash: Sha256Hex
     contract_id: ContractId | None = None
+
+
+FilterText = Annotated[str | None, Query(max_length=200, pattern=r"^[^\x00]*$")]  # PostgreSQL text cannot hold NUL
+
+
+def project_filters(
+    q: Annotated[str, Query(max_length=100, description="Words in either ID, the name or the agency")] = "",
+    region: FilterText = None,
+    province: FilterText = None,
+    city: FilterText = None,
+    infra_type: FilterText = None,
+    contract_status: FilterText = None,
+    has_photos: bool | None = None,
+    located: Annotated[bool | None, Query(description="Whether the source gives a usable location")] = None,
+) -> store.Filters:
+    """Filters shared by the list, the map and the filter counts. The value "none" means not stated."""
+    words = tuple(q.replace("\0", " ").split())
+    return store.Filters(words, region, province, city, infra_type, contract_status, has_photos, located)
+
+
+ProjectFilters = Annotated[store.Filters, Depends(project_filters)]
 
 
 def resolve_project(conn: Connection, either_id: str) -> str:
@@ -94,17 +115,37 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
 
     @app.get("/v1/projects")
     def search_projects(
-        q: Annotated[str, Query(max_length=100, description="Words in either ID, the name or the agency")] = "",
+        filters: ProjectFilters,
         id: Annotated[ContractId | None, Query(description="A whole project code or contract ID, in any case")] = None,
         lat: Annotated[float | None, Query(ge=-90, le=90, description="Sort by distance; send a rounded value")] = None,
         lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ):
         if (lat is None) != (lon is None):
             raise api_error(422, "location_incomplete", "Send both lat and lon, or neither.")
-        words = q.replace("\0", " ").split()  # PostgreSQL text cannot hold NUL
         with pool.connection() as conn:
-            return store.search_projects(conn, words, id, lat, lon, limit)
+            return store.search_projects(conn, filters, id, lat, lon, limit, offset)
+
+    # Not under /v1/projects/, where it would look like a project's ID.
+    @app.get("/v1/project-map")
+    def map_projects(
+        filters: ProjectFilters,
+        west: Annotated[float, Query(ge=-180, le=180, description="Round the area outward to 0.01 degrees")],
+        south: Annotated[float, Query(ge=-90, le=90)],
+        east: Annotated[float, Query(ge=-180, le=180)],
+        north: Annotated[float, Query(ge=-90, le=90)],
+        zoom: Annotated[int, Query(ge=0, le=19)],
+    ):
+        if west >= east or south >= north:
+            raise api_error(422, "area_invalid", "West must be less than east, and south less than north.")
+        with pool.connection() as conn:
+            return store.map_projects(conn, filters, west, south, east, north, zoom)
+
+    @app.get("/v1/project-filters")
+    def filter_choices(filters: ProjectFilters):
+        with pool.connection() as conn:
+            return store.filter_choices(conn, filters)
 
     @app.get("/v1/projects/{contract_id}")
     def get_project(contract_id: str):

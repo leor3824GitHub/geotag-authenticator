@@ -34,7 +34,7 @@ Set<String> serverText() => {
     for (final match in RegExp(
       r'api_error\(\s*\d+, "(\w+)", "([^"]+)"',
     ).allMatches(File('../backend/$name.py').readAsStringSync()))
-      if (!{'location_incomplete', 'capture_not_found'}.contains(match[1])) match[2]!,
+      if (!{'location_incomplete', 'area_invalid', 'capture_not_found'}.contains(match[1])) match[2]!,
   'GPS accuracy must be 50 m or better.', // the limit is a setting on the server
 };
 
