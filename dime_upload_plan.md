@@ -21,6 +21,7 @@ This tool stays read-only toward DIME: it never contacts the site or writes back
 | Same code, nothing different | Skipped as a duplicate |
 | Same code, something different | Changed, with old and new values; moved pins listed first |
 | New code, but the same name or pin as another project | Flagged for the maintainer, not rejected |
+| The project area, or a contract ID, changed or is shared | Flagged, and listed first if the project has signed photos |
 | Export older than the stored record | Flagged, so old data does not silently replace newer data |
 | Stored project missing from the upload | Reported, never deleted |
 

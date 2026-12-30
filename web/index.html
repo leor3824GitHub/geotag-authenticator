@@ -762,7 +762,13 @@ const FIL = {
   "Actual end": "Aktuwal na pagtatapos",
   "Source": "Source",
   "Source link": "Link ng source",
-  "A project code has characters that project codes never have.": "May mga character ang isang project code na hindi ginagamit sa project codes.",
+  "A project code or contract ID is too long, or has characters that these IDs never have.": "Masyadong mahaba ang isang project code o contract ID, o may mga character itong hindi ginagamit sa mga ID na ito.",
+  "Some values in this upload cannot be stored exactly, so it cannot be approved.": "May mga value sa upload na ito na hindi eksaktong maitatago, kaya hindi ito maa-approve.",
+  "This project has signed photos, and the change can affect which of them count.": "May signed photos ang project na ito, at puwedeng maapektuhan ng pagbabago kung alin sa mga ito ang mabibilang.",
+  "The project area has a new size.": "Nagbago ang laki ng project area.",
+  "The contract ID changed, so photos signed for a contract ID may now go to another project.": "Nagbago ang contract ID, kaya ang mga photo na na-sign para sa isang contract ID ay puwedeng mapunta sa ibang project.",
+  "Another project already uses this contract ID.": "May ibang project na gumagamit na ng contract ID na ito.",
+  "{n} changes are not shown on this page yet.": "May {n} pagbabago na hindi pa nakikita sa page na ito.",
   "The file could not be read. Upload the ZIP as DIME made it.": "Hindi mabasa ang file. I-upload ang ZIP na galing mismo sa DIME.",
   "The export holds no usable projects.": "Walang magagamit na project sa export.",
   "Sign in first.": "Mag-sign in muna.",
@@ -1610,6 +1616,10 @@ const UPLOAD_STATES = {
   UNDONE: "Approved, then undone",
 };
 const FLAGS = {
+  has_photos: "This project has signed photos, and the change can affect which of them count.",
+  area_changed: "The project area has a new size.",
+  contract_changed: "The contract ID changed, so photos signed for a contract ID may now go to another project.",
+  contract_shared: "Another project already uses this contract ID.",
   was_doubtful: "Its earlier location was doubtful. A partial export can hide the reason, so check it.",
   older: "This export is older than the current record.",
   same_name: "Another project has the same name.",
@@ -1830,7 +1840,9 @@ function reviewControls(u) {
   return [el("h2", {}, t("Review this upload")),
     el("p", {}, t("This page cannot show that the file is genuine. Compare it with your own DIME export, above all where a location moved, because locations affect project statuses.")),
     el("div", { className: "actions" }, button(t("Approve"), () => {
-      if (confirm(t("Approve these changes? They will be public at once."))) {
+      const unseen = u.added + u.changed - u.changes.length;
+      const question = [unseen && t("{n} changes are not shown on this page yet.", { n: number(unseen) }), t("Approve these changes? They will be public at once.")];
+      if (confirm(question.filter(Boolean).join(" "))) {
         act("approve", { revision: u.revision }, () => "The upload is approved, and the projects are updated.");
       }
     }, "")), form];

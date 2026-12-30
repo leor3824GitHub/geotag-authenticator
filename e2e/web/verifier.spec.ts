@@ -220,7 +220,8 @@ test.describe('contributed project data', () => {
 
   test('a maintainer approves the preview they saw', async ({ page }) => {
     await signIn(page, true);
-    let shown: object = upload;
+    let question = '';
+    let shown: object = { ...upload, added: 41 };
     let sent;
     await page.route('**/v1/uploads/7', (route) => route.fulfill({ json: shown }));
     await page.route('**/v1/uploads/7/approve', (route) => {
@@ -228,11 +229,15 @@ test.describe('contributed project data', () => {
       shown = { ...upload, state: 'APPROVED', reviewed_by: person, reviewed_at: upload.uploaded_at, self_reviewed: true };
       return route.fulfill({ json: shown });
     });
-    page.on('dialog', (dialog) => dialog.accept());
+    page.on('dialog', (dialog) => {
+      question = dialog.message();
+      return dialog.accept();
+    });
     await page.goto('/contribute/7');
     await page.getByRole('button', { name: 'Approve' }).click();
     await expect(page.locator('#busy')).toHaveText('The upload is approved, and the projects are updated.');
     expect(sent).toEqual({ revision: 3 });
+    expect(question).toContain('40 changes are not shown on this page yet.');
     await expect(page.getByText('The same person uploaded and approved this.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Undo this upload' })).toBeVisible();
   });

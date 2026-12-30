@@ -527,6 +527,12 @@ def get_project_records(conn: Connection, codes: list[str] | None = None) -> lis
     return [{name: plain(value) for name, value in row.items()} for row in rows]
 
 
+def get_captured_codes(conn: Connection) -> set[str]:
+    """Projects that have signed photos."""
+    rows = conn.execute("SELECT DISTINCT contract_id FROM captures WHERE contract_id IS NOT NULL")
+    return {row["contract_id"] for row in rows}
+
+
 def lock_projects(conn: Connection) -> None:
     """Only one approval, undo or seed load at a time. Reading and new captures go on."""
     conn.execute("LOCK TABLE projects IN SHARE ROW EXCLUSIVE MODE")
@@ -605,11 +611,11 @@ def list_uploads(conn: Connection, *, owner: int | None = None, states: tuple[st
 
 
 def get_changes(conn: Connection, upload_id: int, offset: int) -> list[dict]:
-    """A page of changes. Moved pins come first, because they can change statuses, then other flagged ones."""
+    """A page of changes. Those that can change a status come first, then moved pins, then other flagged ones."""
     return conn.execute(
         """
         SELECT contract_id, old_values, new_values, flags, related FROM upload_changes WHERE upload_id = %s
-        ORDER BY 'pin_moved' = ANY(flags) DESC, flags <> '{}' DESC, old_values IS NULL, contract_id LIMIT %s OFFSET %s
+        ORDER BY 'has_photos' = ANY(flags) DESC, 'pin_moved' = ANY(flags) DESC, flags <> '{}' DESC, old_values IS NULL, contract_id LIMIT %s OFFSET %s
         """,
         (upload_id, CHANGES_PER_PAGE, offset),
     ).fetchall()
