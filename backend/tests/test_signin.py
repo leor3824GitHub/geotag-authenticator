@@ -2,6 +2,8 @@
 
 import base64
 import hashlib
+import logging
+from http.client import IncompleteRead
 
 import pytest
 
@@ -88,6 +90,7 @@ def test_an_answer_for_another_browser_or_a_second_use_is_refused(make_browser, 
 @pytest.mark.parametrize("token,profile", [
     ({"error": "bad_verification_code"}, {"id": 101, "login": "x"}),
     (OSError("offline"), {}),
+    (IncompleteRead(b""), {}),
     ({"access_token": "x"}, {}),
     ({"access_token": "x"}, {"id": None, "login": "x"}),
 ])
@@ -173,3 +176,17 @@ def test_incomplete_settings_stop_startup(monkeypatch, values):
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError):
         Settings.from_env()
+
+
+def test_the_access_log_leaves_out_sign_in_codes(client, caplog):
+    access = logging.getLogger("uvicorn.access")
+    line = '%s - "%s %s HTTP/%s" %d'
+    with caplog.at_level(logging.INFO, "uvicorn.access"):
+        access.info(line, "192.0.2.1:1", "GET", "/auth/github/callback?code=synthetic-code&state=x", "1.1", 303)
+        access.info(line, "192.0.2.1:1", "GET", "/v1/projects?q=road", "1.1", 200)
+    assert "synthetic-code" not in caplog.text and "/auth/github/callback HTTP" in caplog.text
+    assert "/v1/projects?q=road" in caplog.text
+
+
+def test_no_other_site_can_frame_the_page(client):
+    assert client.get("/contribute").headers["content-security-policy"] == "frame-ancestors 'none'"

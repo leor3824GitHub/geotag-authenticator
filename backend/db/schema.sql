@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS projects (
     target_start     date,
     target_end       date,
     actual_start     date,
-    actual_end       date
+    actual_end       date,
+    withdrawn_at     timestamptz  -- its upload was undone; kept only because signed photos refer to it
 );
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_name text;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_retrieved date;
@@ -44,6 +45,7 @@ ALTER TABLE projects
     ADD COLUMN IF NOT EXISTS target_end date,
     ADD COLUMN IF NOT EXISTS actual_start date,
     ADD COLUMN IF NOT EXISTS actual_end date;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS withdrawn_at timestamptz;
 ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_location_note_check;
 ALTER TABLE projects ADD CONSTRAINT projects_location_note_check CHECK (location_note IN
     ('no_coordinates', 'outside_country', 'spread_out', 'doubtful', 'partial', 'from_title'));

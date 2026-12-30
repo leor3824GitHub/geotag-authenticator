@@ -19,6 +19,7 @@ from config import Settings
 from errors import api_error
 from imaging import hash_image
 from manifest import ContractId, Sha256Hex, parse_manifest, verify_signature
+from bodylimit import BodyLimiter
 from ratelimit import RateLimiter
 
 WEB_PAGE = Path(__file__).parent.parent / "web" / "index.html"
@@ -95,7 +96,12 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             pool.close()
 
     app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
+    app.add_middleware(BodyLimiter, files={
+        "/v1/captures": settings.max_image_bytes, "/v1/verify/image": settings.max_image_bytes,
+        "/v1/uploads": uploads.MAX_FILE_BYTES,
+    })
     app.add_middleware(RateLimiter, limits=settings.rate_limits)
+    signin.hide_answers_in_logs()
     app.include_router(signin.create_router(settings, pool, fetch))
     app.include_router(uploads.create_router(settings, pool))
 
@@ -122,7 +128,10 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/upload-log", include_in_schema=False)
     @app.get("/upload-log/{upload_id}", include_in_schema=False)
     def web_page():
-        return FileResponse(WEB_PAGE, headers={"Cache-Control": "no-cache"})
+        return FileResponse(WEB_PAGE, headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": "frame-ancestors 'none'",  # no other site can show our buttons as its own
+        })
 
     @app.get("/healthz")
     def health():

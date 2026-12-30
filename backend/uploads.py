@@ -27,6 +27,7 @@ from tools import import_dime as dime
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_UNPACKED_BYTES = 40 * 1024 * 1024  # an export of 9,000 projects unpacks to about 8 MB
 MAX_ROWS = 30_000  # in each table
+MAX_PREVIEW_CHARS = 60_000_000  # of all projects together; 9,000 real ones take 8 million
 MAX_PENDING = 3  # for each person
 MAX_PER_DAY = 10
 MAX_TRIES_PER_HOUR = 20  # for each person, including files that are refused
@@ -34,7 +35,7 @@ HOUR_S = 3600
 KEEP_REJECTED_DAYS = 30
 
 log = logging.getLogger("uvicorn.error")
-project_code = TypeAdapter(ContractId)
+source_id = TypeAdapter(ContractId)
 
 
 class Approval(BaseModel):
@@ -64,12 +65,19 @@ def read_upload(file, current: list[dict]) -> tuple[list[dict], str]:
             source_url=dime.DEFAULT_SOURCE_URL, retrieved=exported, wrong_pins=wrong_pins(), known=current,
         )
         for project in projects:
-            project_code.validate_python(project["contract_id"])
+            source_id.validate_python(project["contract_id"])
+            if project["source_contract_id"]:
+                source_id.validate_python(project["source_contract_id"])
+        size = 0
+        for project in projects:
+            size += len(json.dumps(project, ensure_ascii=False))
+            if size > MAX_PREVIEW_CHARS:
+                raise dime.ExportError("The export holds too much text.")
         dime.check_ids(projects, current)
     except dime.ExportError as error:
         raise api_error(422, "export_invalid", str(error))
     except ValidationError:
-        raise api_error(422, "export_invalid", "A project code has characters that project codes never have.")
+        raise api_error(422, "export_invalid", "A project code or contract ID is too long, or has characters that these IDs never have.")
     except (zipfile.BadZipFile, zlib.error, csv.Error, NotImplementedError, RuntimeError, EOFError, OSError,
             ValueError) as error:
         log.info("Unreadable upload: %s", type(error).__name__)
@@ -79,18 +87,31 @@ def read_upload(file, current: list[dict]) -> tuple[list[dict], str]:
     return projects, exported.isoformat()
 
 
-def find_changes(current: list[dict], incoming: list[dict]) -> tuple[list[dict], dict]:
-    """One row for each added or changed project, and the counts of the rest."""
+def find_changes(current: list[dict], incoming: list[dict], captured: set[str]) -> tuple[list[dict], dict]:
+    """One row for each added or changed project, and the counts of the rest.
+
+    `captured` holds the projects with signed photos. What affects which photos count for a project is flagged.
+    """
     report = dime.compare(current, incoming)
     before, after = ({p["contract_id"]: p for p in projects} for projects in (current, incoming))
     moved = {c["contract_id"] for c in report["changed"] if c["pin_moved"]}
     older = set(report["older"])
     flagged = {f["contract_id"]: f for f in report["flagged"]}
+    contracts = {p["source_contract_id"].upper() for p in current if p["source_contract_id"]}
     rows = []
     for code in [*(c["contract_id"] for c in report["changed"]), *report["added"]]:
         old, new, same = before.get(code), after[code], flagged.get(code, {})
+        contract = (new["source_contract_id"] or "").upper()
+        area_changed = bool(old) and old["geofence_m"] != new["geofence_m"]
+        contract_changed = bool(old) and old["source_contract_id"] != new["source_contract_id"]
         flags = [name for name, applies in {
             "pin_moved": code in moved,
+            # A new project has photos only if it was withdrawn before, and they would count again.
+            "has_photos": code in captured and (not old or code in moved or area_changed or contract_changed),
+            "area_changed": area_changed,
+            "contract_changed": contract_changed,
+            # Looking up a contract ID that several projects share no longer finds one project.
+            "contract_shared": contract in contracts and (not old or contract_changed),
             # A partial export can hide the neighbours that made the pin doubtful.
             "was_doubtful": old and old["location_note"] == "doubtful" and new["latitude"] is not None,
             "older": code in older,
@@ -190,9 +211,9 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             raise api_error(503, "server_busy", "Another export is being read. Try again in a minute.")
         try:
             with pool.connection() as conn:
-                current = store.get_project_records(conn)
+                current, captured = store.get_project_records(conn), store.get_captured_codes(conn)
             projects, exported = read_upload(export.file, current)
-            changes, counts = find_changes(current, projects)
+            changes, counts = find_changes(current, projects, captured)
         finally:
             reading.release()
         if not changes:
@@ -227,6 +248,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             rows = store.get_changes(conn, upload_id, offset)
         return describe(upload) | {"changes": [
             {"contract_id": r["contract_id"], "name": r["new_values"]["name"], "added": r["old_values"] is None,
+             "withdrawn": r["withdrawn"],
              "flags": r["flags"], "related": r["related"], "new": r["new_values"],
              "fields": changed_fields(r["old_values"], r["new_values"])}
             for r in rows
@@ -241,7 +263,8 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             if stale := store.count_differences(conn, upload_id, "old_values"):
                 # Commits a new preview, and then refuses: the maintainer has not seen it yet.
                 incoming = store.get_new_values(conn, upload_id)
-                changes, counts = find_changes(store.get_project_records(conn), incoming)
+                changes, counts = find_changes(
+                    store.get_project_records(conn), incoming, store.get_captured_codes(conn))
                 store.replace_changes(conn, upload_id, changes, upload["unchanged"] + counts["unchanged"])
             elif upload["revision"] == body.revision:
                 incoming = store.get_new_values(conn, upload_id)
@@ -250,6 +273,8 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
                 except dime.ExportError:
                     raise api_error(409, "id_conflict", "Another project now uses one of the IDs in this upload, so it cannot be approved.")
                 store.save_projects(conn, incoming)
+                if store.count_differences(conn, upload_id, "new_values"):  # it could never be undone
+                    raise api_error(409, "not_storable", "Some values in this upload cannot be stored exactly, so it cannot be approved.")
                 store.set_upload_state(conn, upload_id, "APPROVED", account["id"])
                 return describe(find(conn, upload_id))
         if stale:
@@ -278,7 +303,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             except dime.ExportError:
                 raise api_error(409, "id_conflict", "Another project now uses one of the old IDs, so this cannot be undone.")
             store.set_upload_state(conn, upload_id, "UNDONE", account["id"])
-            # Signed photos refer to these projects, so they stay.
+            # Signed photos refer to these projects, so they stay, but withdrawn.
             return describe(find(conn, upload_id)) | {"kept": kept}
 
     @router.get("/v1/upload-log")
@@ -297,7 +322,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
                 raise api_error(404, "upload_not_found", "No upload has this number.")
             rows = store.get_changes(conn, upload_id, offset)
         return describe(upload) | {"changes": [
-            {"contract_id": r["contract_id"], "added": r["old_values"] is None,
+            {"contract_id": r["contract_id"], "added": r["old_values"] is None, "withdrawn": r["withdrawn"],
              "fields": sorted(changed_fields(r["old_values"], r["new_values"]))}
             for r in rows
         ]}

@@ -24,7 +24,7 @@ CAPTURE_SELECT = """
            ST_Y(c.location::geometry) AS latitude, ST_X(c.location::geometry) AS longitude,
            c.accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
            d.verification_code AS duplicate_of, c.duplicate_hamming,
-           p.name AS project_name, p.source_url, p.source_name, p.source_retrieved,
+           p.name AS project_name, p.withdrawn_at IS NOT NULL AS project_withdrawn, p.source_url, p.source_name, p.source_retrieved,
            ST_Y(p.location::geometry) AS claimed_latitude, ST_X(p.location::geometry) AS claimed_longitude,
            p.geofence_m, ST_Distance(c.location, p.location) AS distance_m,
            ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
@@ -36,7 +36,7 @@ CAPTURE_SELECT = """
 PROJECT_FIELDS = """
     contract_id, source_contract_id, name, agency, ST_Y(location::geometry) AS latitude,
     ST_X(location::geometry) AS longitude, location_note, geofence_m, region, province, district, cities,
-    infra_types, source_url, source_name, source_retrieved,
+    infra_types, source_url, source_name, source_retrieved, withdrawn_at IS NOT NULL AS withdrawn,
     (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
 """
 # Shown on the project page only, where there is room to explain them.
@@ -57,6 +57,8 @@ MAX_CELLS_ACROSS = 64  # larger areas use bigger cells, which bounds the size of
 PIN_ZOOM = 16  # from here on, every project gets its own pin
 MAX_PINS = 500
 
+# Withdrawn projects are shown only to someone who follows a photo or link to them.
+LISTED = "withdrawn_at IS NULL"
 # Either ID of a project, in any case.
 HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id) = upper(%(id)s::text))"
 
@@ -93,7 +95,7 @@ def save_projects(conn: Connection, projects: list[dict]) -> None:
                     %(source_url)s, {values})
             ON CONFLICT (contract_id) DO UPDATE SET
                 name = EXCLUDED.name, agency = EXCLUDED.agency, location = EXCLUDED.location,
-                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url, {updates}
+                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url, withdrawn_at = NULL, {updates}
             """,
             projects,
         )
@@ -101,7 +103,7 @@ def save_projects(conn: Connection, projects: list[dict]) -> None:
 
 def find_project_codes(conn: Connection, either_id: str) -> list[str]:
     """Projects with this project code or contract ID. An exact project code stands for that project alone."""
-    rows = conn.execute(f"SELECT contract_id FROM projects WHERE {HAS_ID} ORDER BY contract_id", {"id": either_id})
+    rows = conn.execute(f"SELECT contract_id FROM projects WHERE {HAS_ID} AND {LISTED} ORDER BY contract_id", {"id": either_id})
     codes = [row["contract_id"] for row in rows]
     return [either_id] if either_id in codes else codes
 
@@ -112,9 +114,9 @@ def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
     ).fetchone()
     if project:
         project["shares_contract_with"] = conn.execute(
-            """
+            f"""
             SELECT contract_id, name FROM projects
-            WHERE upper(source_contract_id) = upper(%s::text) AND contract_id <> %s ORDER BY contract_id
+            WHERE upper(source_contract_id) = upper(%s::text) AND contract_id <> %s AND {LISTED} ORDER BY contract_id
             """,
             (project["source_contract_id"], contract_id),
         ).fetchall()
@@ -139,6 +141,7 @@ class Filters:
         """A condition on `projects p`, and its parameters. Values never enter the SQL text."""
         escaped = [w.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_") for w in self.words]
         conditions = [
+            LISTED,
             "concat_ws(' ', contract_id, source_contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])"
         ]
         params: dict = {"patterns": [f"%{w}%" for w in escaped]}
@@ -515,16 +518,23 @@ def plain(value):
 
 
 def get_project_records(conn: Connection, codes: list[str] | None = None) -> list[dict]:
-    """Every project, or those with these codes, in the seed file's format."""
+    """Every project, or those with these codes, in the seed file's format. A withdrawn one counts as absent."""
     rows = conn.execute(
         f"""
         SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
                geofence_m, source_url, {", ".join(SEED_DEFAULTS)}
-        FROM projects WHERE %(codes)s::text[] IS NULL OR contract_id = ANY(%(codes)s::text[]) ORDER BY contract_id
+        FROM projects
+        WHERE {LISTED} AND (%(codes)s::text[] IS NULL OR contract_id = ANY(%(codes)s::text[])) ORDER BY contract_id
         """,
         {"codes": codes},
     )
     return [{name: plain(value) for name, value in row.items()} for row in rows]
+
+
+def get_captured_codes(conn: Connection) -> set[str]:
+    """Projects that have signed photos."""
+    rows = conn.execute("SELECT DISTINCT contract_id FROM captures WHERE contract_id IS NOT NULL")
+    return {row["contract_id"] for row in rows}
 
 
 def lock_projects(conn: Connection) -> None:
@@ -605,11 +615,13 @@ def list_uploads(conn: Connection, *, owner: int | None = None, states: tuple[st
 
 
 def get_changes(conn: Connection, upload_id: int, offset: int) -> list[dict]:
-    """A page of changes. Moved pins come first, because they can change statuses, then other flagged ones."""
+    """A page of changes. Those that can change a status come first, then moved pins, then other flagged ones."""
     return conn.execute(
         """
-        SELECT contract_id, old_values, new_values, flags, related FROM upload_changes WHERE upload_id = %s
-        ORDER BY 'pin_moved' = ANY(flags) DESC, flags <> '{}' DESC, old_values IS NULL, contract_id LIMIT %s OFFSET %s
+        SELECT contract_id, old_values, new_values, flags, related,
+               EXISTS (SELECT 1 FROM projects p WHERE p.contract_id = c.contract_id AND withdrawn_at IS NOT NULL) AS withdrawn
+        FROM upload_changes c WHERE upload_id = %s
+        ORDER BY 'has_photos' = ANY(flags) DESC, 'pin_moved' = ANY(flags) DESC, flags <> '{}' DESC, old_values IS NULL, contract_id LIMIT %s OFFSET %s
         """,
         (upload_id, CHANGES_PER_PAGE, offset),
     ).fetchall()
@@ -640,7 +652,7 @@ def set_upload_state(conn: Connection, upload_id: int, state: str, account_id: i
 
 
 def restore_old_values(conn: Connection, upload_id: int) -> list[str]:
-    """Undo an upload. Returns the added projects that stay because signed photos refer to them."""
+    """Undo an upload. Returns the added projects that are withdrawn, not deleted, because signed photos refer to them."""
     rows = conn.execute("SELECT contract_id, old_values FROM upload_changes WHERE upload_id = %s",
                         (upload_id,)).fetchall()
     save_projects(conn, [row["old_values"] for row in rows if row["old_values"]])
@@ -650,6 +662,11 @@ def restore_old_values(conn: Connection, upload_id: int) -> list[str]:
     used = conn.execute("SELECT DISTINCT contract_id FROM captures WHERE contract_id = ANY(%s) ORDER BY 1", (added,))
     kept = [row["contract_id"] for row in used]
     unused = [code for code in added if code not in set(kept)]
-    conn.execute("DELETE FROM challenges WHERE contract_id = ANY(%s)", (unused,))  # nonces last only minutes
+    # Without the pin, no photo can count for or against a project that should not have been here.
+    conn.execute(
+        "UPDATE projects SET withdrawn_at = now(), location = NULL, location_note = NULL WHERE contract_id = ANY(%s)",
+        (kept,),
+    )
+    conn.execute("DELETE FROM challenges WHERE contract_id = ANY(%s)", (added,))  # nonces last only minutes
     conn.execute("DELETE FROM projects WHERE contract_id = ANY(%s)", (unused,))
     return kept

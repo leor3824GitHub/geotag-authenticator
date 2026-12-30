@@ -23,6 +23,13 @@ def scratch(client, db):
         yield db
 
 
+def test_an_older_database_gains_the_withdrawn_column(scratch):
+    before = scratch.execute("SELECT contract_id, name FROM projects ORDER BY 1").fetchall()
+    scratch.execute("ALTER TABLE projects DROP COLUMN withdrawn_at")
+    store.set_up(scratch, TEST_SEED)
+    assert scratch.execute("SELECT contract_id, name FROM projects WHERE withdrawn_at IS NULL ORDER BY 1").fetchall() == before
+
+
 def project_name(db):
     return db.execute("SELECT name FROM projects WHERE contract_id = 'SAMPLE-0001'").fetchone()[0]
 

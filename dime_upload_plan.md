@@ -21,6 +21,7 @@ This tool stays read-only toward DIME: it never contacts the site or writes back
 | Same code, nothing different | Skipped as a duplicate |
 | Same code, something different | Changed, with old and new values; moved pins listed first |
 | New code, but the same name or pin as another project | Flagged for the maintainer, not rejected |
+| The project area, or a contract ID, changed or is shared | Flagged, and listed first if the project has signed photos |
 | Export older than the stored record | Flagged, so old data does not silently replace newer data |
 | Stored project missing from the upload | Reported, never deleted |
 
@@ -34,7 +35,7 @@ Names and pins cannot decide a match. In the export of 2026-12-30 (9,128 project
 4. **Review.** A maintainer sees the summary, moved pins and flags, then approves or rejects with a reason.
 5. **Apply.** Approval writes all changes in one transaction. If the database has changed since the preview, the approval is refused and the preview is rebuilt. It is also refused if another project has since taken one of the upload's IDs.
 6. **Log.** The upload appears in the public log.
-7. **Undo.** A maintainer can restore the old values. This is refused if a later upload changed the same projects, or uses an ID that the undo would bring back. An added project that already has captures is kept.
+7. **Undo.** A maintainer can restore the old values. This is refused if a later upload changed the same projects, or uses an ID that the undo would bring back. An added project that already has captures is marked as withdrawn: its pin is removed, it leaves the search, map and filters, and it takes no new captures. Its page stays, with a warning, for people who follow a photo to it. A later approved upload can bring it back.
 
 Review cannot prove that a file is genuine. The maintainer should compare it with their own DIME download, above all for moved pins, because pins affect project statuses.
 
