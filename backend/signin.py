@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import http.client
 import json
 import logging
 import re
@@ -62,6 +63,22 @@ def fetch_json(url: str, *, form: dict | None = None, token: str | None = None) 
     request = urllib.request.Request(url, data=urlencode(form).encode() if form else None, headers=headers)
     with urllib.request.urlopen(request, timeout=10) as reply:
         return json.loads(reply.read(MAX_REPLY_BYTES))
+
+
+class HideAnswers(logging.Filter):
+    """Drops the query from logged sign-in requests, because it holds the provider's one-time code."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn logs (client, method, path with query, HTTP version, status).
+        if isinstance(record.args, tuple) and len(record.args) == 5 and str(record.args[2]).startswith("/auth/"):
+            record.args = (*record.args[:2], record.args[2].split("?")[0], *record.args[3:])
+        return True
+
+
+def hide_answers_in_logs() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HideAnswers) for f in access.filters):
+        access.addFilter(HideAnswers())
 
 
 def sha256_hex(text: str) -> str:
@@ -163,7 +180,7 @@ def create_router(settings: Settings, pool: ConnectionPool, fetch: Fetch = fetch
             username = profile[site.username_field] if site.username_field else None
             if not account_id:
                 raise ValueError("empty account ID")
-        except (OSError, ValueError, KeyError, TypeError) as problem:
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as problem:
             log.warning("Sign-in with %s failed: %s", provider, type(problem).__name__)  # details can hold secrets
             return to_account_page("failed")
 
