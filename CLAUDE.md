@@ -19,7 +19,7 @@ Backend gaps: Play Integrity is built in `backend/attestation.py` (`ATTESTATION_
 | `web/index.html` | Single file, Leaflet + OpenStreetMap | QR lookup, claimed vs. actual pin map, drag-and-drop photo check |
 | `mobile/` | Flutter, Android first | Live capture, signing, offline queue |
 
-Source code is licensed under Apache-2.0. This project is separate from AMIS101. Do not apply its .NET/CQRS conventions here.
+Source code is licensed under GPL-3.0-or-later, with an additional permission for Google's Play Integrity and location libraries (`LICENSE-EXCEPTION.md`). This project is separate from AMIS101. Do not apply its .NET/CQRS conventions here.
 
 ## Hard rules
 

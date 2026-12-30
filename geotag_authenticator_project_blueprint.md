@@ -42,7 +42,7 @@ To keep public statuses neutral, objective, and resistant to manipulation:
 ## 5. Data Strategy & Compliance
 * **Strictly Read-Only Integration:** Uses a local seed cache (`seed_projects.sample.json`) mapping Contract IDs to claimed coordinates and source URLs linking back to Project DIME or Bisto Proyekto / BetterGov.ph. No live scraping or external write-backs.
 * **Licensing Separation:**
-  * **Source Code:** Apache-2.0 (or MIT).
+  * **Source Code:** GPL-3.0-or-later, with an additional permission for Google's Play Integrity and location libraries (`LICENSE-EXCEPTION.md`).
   * **External Data:** Subject to upstream terms and attribution requirements (e.g., CC BY-NC-ND 4.0 on BetterGov.ph content). Bulk scraped datasets are not committed to the repo.
 * **Privacy (RA 10173 Principles):** Contributor identities are anonymized via hashed device IDs; bystander faces and vehicle license plates must be blurred/stripped before public display.
 * **Open-Source Security Boundaries:** No signing keys or HMAC secrets are committed to the repo. Local dev runs with `ATTESTATION_MODE=dev` (`UNAVAILABLE` / `MOCK_DEV` labels).
@@ -63,7 +63,8 @@ Status as of 2026-12-30. Main files only.
 
 ```text
 geotag-authenticator/
-├── LICENSE                       # Apache-2.0
+├── LICENSE                       # GPL-3.0
+├── LICENSE-EXCEPTION.md          # Extra permission for two Google libraries
 ├── README.md                     # Built (disclaimer, quick start, current limits)
 ├── SECURITY.md                   # Built (reporting, known limitations)
 ├── TODO.md                       # Open limits of photo matching
