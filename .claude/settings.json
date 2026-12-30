@@ -11,17 +11,22 @@
       "PowerShell(flutter test)"
     ],
     "ask": [
-      "Bash(docker compose down -v*)",
-      "Bash(docker compose down --volumes*)",
-      "Bash(docker compose * down -v*)",
-      "Bash(docker compose * down --volumes*)",
-      "PowerShell(docker compose down -v*)",
-      "PowerShell(docker compose down --volumes*)",
-      "PowerShell(docker compose * down -v*)",
-      "PowerShell(docker compose * down --volumes*)"
+      "Bash(docker compose down *)",
+      "Bash(docker compose * down *)",
+      "Bash(docker-compose down *)",
+      "Bash(docker-compose * down *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune*)",
+      "PowerShell(docker compose down *)",
+      "PowerShell(docker compose * down *)",
+      "PowerShell(docker-compose down *)",
+      "PowerShell(docker-compose * down *)",
+      "PowerShell(docker volume rm *)",
+      "PowerShell(docker volume prune*)"
     ],
     "deny": [
       "Read(**/.env)",
+      "Read(**/.env.*)",
       "Read(**/key.properties)",
       "Read(**/*.jks)",
       "Read(**/*.keystore)"

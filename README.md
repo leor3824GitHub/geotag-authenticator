@@ -15,7 +15,7 @@ docker compose run --build --rm test     # run the tests
 
 The bundled projects are synthetic. Local development runs with `ATTESTATION_MODE=dev`, so captures are labeled `MOCK_DEV` or `UNAVAILABLE` and never count toward a project's public status.
 
-The backend, web verifier and Android [capture app](mobile/README.md) work, but device attestation is not built yet. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
+The backend and web verifier work. The Android [capture app](mobile/README.md) is built but not yet field-tested, and device attestation is not built. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
 
 ## License
 

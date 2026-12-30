@@ -34,13 +34,14 @@ Open http://localhost:8000. If you changed `web/index.html`, check these in a br
 - a code lookup, an unknown code and the Back button
 - a capture with cautions, such as offline or mock location
 
-To create those captures and photos, run this in PowerShell, using a new scratch folder as `OUT`:
+To create those captures and photos, run this in PowerShell:
 
 ```powershell
-docker compose run --build --rm -v "OUT:/out" test python tools/demo_capture.py --url http://api:8000 --out /out
+$out = (New-Item -ItemType Directory -Force "$env:TEMP\geotag-demo").FullName
+docker compose run --build --rm -v "${out}:/out" test python tools/demo_capture.py --url http://api:8000 --out /out
 ```
 
-It prints a code for each capture and saves `exact.jpg`, `resized.jpg` and `unrelated.jpg`. The captures stay in the local database.
+It prints a code for each capture and saves `exact.jpg`, `resized.jpg` and `unrelated.jpg` in `$out`. The captures stay in the local database.
 
 The browser console should show no script errors.
 

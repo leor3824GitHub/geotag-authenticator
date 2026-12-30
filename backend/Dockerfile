@@ -11,6 +11,7 @@ COPY backend/requirements-dev.txt .
 RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY backend .
 COPY web /app/web
+COPY README.md /app/
 USER app
 CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
 

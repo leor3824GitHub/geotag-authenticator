@@ -1,6 +1,8 @@
 *
 !backend
 !web
+!README.md
 **/__pycache__
 **/.pytest_cache
 **/.env
+**/.env.*

@@ -19,12 +19,11 @@ There is no migration tool. `schema.sql` runs at every startup, against both new
 3. **Plan for existing rows.** A new required column needs a default or a backfill.
 4. **Never change signed evidence**: `manifest`, `signature`, `public_key` and `image_sha256` stay as received.
 5. **Update** `insert_capture`, `CAPTURE_SELECT` and any other affected query in `backend/store.py`.
-6. **Test both paths.** Start the API on the existing local database for the upgrade. For a clean install, use a separate project so that local data is kept:
+6. **Test both paths.** The tests cover a clean install: they build an empty database, then apply the schema a second time. For the upgrade, start the API on the existing local database:
 
    ```bash
-   docker compose up -d --build api
-   docker compose -p geotag-clean run --build --rm test
-   docker compose -p geotag-clean down -v
+   docker compose run --build --rm test
+   docker compose up -d --build --wait api
    ```
 
 Ask first before dropping a column or table, or deleting rows. If changes become frequent or a shared deployment exists, suggest a real migration tool.

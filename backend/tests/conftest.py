@@ -1,9 +1,11 @@
 import base64
+import contextlib
 import hashlib
 import io
 import os
 import random
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +22,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import Settings  # noqa: E402
 from main import create_app  # noqa: E402
 from manifest import canonical_json, public_key_bytes  # noqa: E402
+
+LEFTOVER_AGE_S = 3600
+
 
 class FakeAttestor:
     status = "PASS"
@@ -52,12 +57,23 @@ def utc(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def drop_leftovers(conn):
+    """Remove databases that interrupted runs left behind, sparing any run that may still be going."""
+    names = conn.execute(r"SELECT datname FROM pg_database WHERE datname ~ '^geotag_test_\d+_[0-9a-f]+$'")
+    for (name,) in names.fetchall():
+        if time.time() - int(name.split("_")[2]) > LEFTOVER_AGE_S:
+            # Without FORCE, a database that is in use stays. Another run may also have dropped it first.
+            with contextlib.suppress(psycopg.Error):
+                conn.execute(f"DROP DATABASE IF EXISTS {name}")
+
+
 @pytest.fixture(scope="session")
 def database_url():
     """A new, empty database for this run: runs cannot disturb each other or see an old schema."""
     admin_url = os.environ["DATABASE_URL"]
-    name = f"geotag_test_{uuid.uuid4().hex[:12]}"
+    name = f"geotag_test_{int(time.time())}_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(admin_url, autocommit=True) as conn:
+        drop_leftovers(conn)
         conn.execute(f"CREATE DATABASE {name}")
     yield admin_url.rsplit("/", 1)[0] + "/" + name
     with psycopg.connect(admin_url, autocommit=True) as conn:

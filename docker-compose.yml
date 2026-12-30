@@ -31,9 +31,12 @@ services:
       db: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
-      interval: 3s
+      interval: 60s
       timeout: 3s
-      retries: 20
+      retries: 3
+      # Check often only while starting, so that --wait returns quickly.
+      start_period: 60s
+      start_interval: 1s
 
   test:
     profiles: [test]

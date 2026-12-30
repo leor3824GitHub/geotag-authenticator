@@ -2,11 +2,12 @@
 
 import base64
 import re
-from pathlib import Path
 
+import pytest
 from conftest import Device, make_photo
-from main import DISCLAIMER, IMAGE_MESSAGES, WEB_PAGE
+from main import WEB_PAGE
 
+ROOT = WEB_PAGE.parent.parent
 VERDICTS = re.compile(r"fraud|fake project|guilty|ghost project", re.IGNORECASE)
 PRIVATE_KEYS = {"device_id_hash", "public_key", "signature", "manifest"}
 
@@ -17,12 +18,16 @@ def test_web_page_inserts_no_html():
 
 
 def test_public_text_declares_no_verdict():
-    # The disclaimer may name what the tool does not decide.
-    sources = [WEB_PAGE, *Path(WEB_PAGE.parent.parent / "backend").glob("*.py")]
-    for source in sources:
-        text = source.read_text(encoding="utf-8").replace(DISCLAIMER, "")
-        assert not VERDICTS.findall(text), source.name
-    assert not VERDICTS.findall(" ".join(IMAGE_MESSAGES.values()))
+    for source in [WEB_PAGE, *(ROOT / "backend").glob("*.py")]:
+        assert not VERDICTS.findall(source.read_text(encoding="utf-8")), source.name
+
+
+def test_readme_declares_no_verdict():
+    lines = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+    # The disclaimer has to name what the tool does not decide.
+    others = [line for line in lines if not line.startswith("> **Disclaimer:**")]
+    assert len(others) == len(lines) - 1
+    assert not VERDICTS.findall("\n".join(others))
 
 
 def keys_of(value) -> set[str]:
@@ -33,11 +38,18 @@ def keys_of(value) -> set[str]:
     return set()
 
 
+def assert_hides(response, device):
+    assert not keys_of(response.json()) & PRIVATE_KEYS
+    assert device.id_hash not in response.text
+    assert base64.b64encode(device.public_key).decode() not in response.text
+
+
 def test_no_public_response_exposes_the_device(client, submit):
     device, photo = Device(), make_photo(1)
     submitted = submit(device, photo=photo)
     code = submitted.json()["verification_code"]
     responses = [
+        client.post("/v1/captures/challenge", json={"device_id_hash": device.id_hash}),
         submitted,
         client.get(f"/v1/verify/{code}"),
         client.post("/v1/verify/image", files={"image": ("p.jpg", photo, "image/jpeg")}),
@@ -45,6 +57,20 @@ def test_no_public_response_exposes_the_device(client, submit):
     ]
     for response in responses:
         assert response.is_success
-        assert not keys_of(response.json()) & PRIVATE_KEYS
-        assert device.id_hash not in response.text
-        assert base64.b64encode(device.public_key).decode() not in response.text
+        assert_hides(response, device)
+
+
+@pytest.mark.parametrize("code, fields", [
+    ("manifest_invalid", {"accuracy_mm": -1}),
+    ("accuracy_too_low", {"accuracy_mm": 50_001}),
+    ("signature_invalid", {"signature": base64.b64encode(b"wrong").decode()}),
+    ("device_mismatch", {"public_key": Device().public_key}),
+    ("image_mismatch", {"upload": make_photo(2)}),
+    ("nonce_invalid", {"nonce": "unknown-nonce-0000"}),
+    ("project_not_found", {"contract_id": "UNKNOWN"}),
+])
+def test_no_refusal_exposes_the_device(submit, code, fields):
+    device = Device()
+    response = submit(device, **fields)
+    assert response.json()["detail"]["code"] == code
+    assert_hides(response, device)

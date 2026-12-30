@@ -7,7 +7,7 @@ void main() {
     final verdicts = RegExp('fraud|fake project|guilty|ghost project', caseSensitive: false);
     final sources = Directory('lib').listSync(recursive: true).whereType<File>();
     expect(sources, isNotEmpty);
-    for (final source in sources) {
+    for (final source in [...sources, File('README.md')]) {
       expect(verdicts.hasMatch(source.readAsStringSync()), isFalse, reason: source.path);
     }
   });
