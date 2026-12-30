@@ -73,6 +73,8 @@ const filipino = {
       'at ang mga larawan ng mapa na tiningnan mo, para magamit kahit walang connection.',
 
   // Nearby
+  'An independent tool, not an official government portal.':
+      'Independent na tool ito, hindi opisyal na portal ng gobyerno.',
   'Nearby': 'Malapit',
   'Camera': 'Camera',
   'My photos': 'Mga photo ko',

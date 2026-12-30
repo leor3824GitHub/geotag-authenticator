@@ -35,6 +35,7 @@ void main() {
     expect(find.text('2 projects'), findsOneWidget);
     expect(server.to('/v1/projects').single.queryParameters.keys, ['limit', 'offset']);
     expect(server.saved.list, isNull);
+    expect(find.text('An independent tool, not an official government portal.'), findsOneWidget);
   });
 
   testWidgets('uses the location when asked, sends it rounded, sorts exactly and saves the list', (tester) async {

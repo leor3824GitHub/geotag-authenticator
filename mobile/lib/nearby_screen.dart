@@ -631,6 +631,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             context.t('Your location is sent rounded to about 1 km, only to find projects near you.'),
             style: text.bodySmall,
           ),
+        Text(context.t('An independent tool, not an official government portal.'), style: text.bodySmall),
         const Divider(height: 16),
       ],
     );
