@@ -1,5 +1,6 @@
 """Limits how often one network address can call the API. Refuses before reading the request's body."""
 
+import threading
 import time
 from collections import Counter
 from collections.abc import Mapping
@@ -11,6 +12,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from errors import api_error
 
 WINDOW_S = 60
+DAY_S = 24 * 3600
 
 
 def group_of(method: str, path: str) -> str | None:
@@ -37,6 +39,25 @@ def network_of(host: str) -> str:
             return str(address.ipv4_mapped)
         return address.packed[:8].hex()
     return host
+
+
+class DailyLimiter:
+    """Counts one costly action for each network address in fixed windows of a day, in memory only."""
+
+    def __init__(self, limit: int):
+        self.limit, self.day, self.counts = limit, 0, Counter()
+        self.lock = threading.Lock()  # routes run in several threads
+
+    def allow(self, host: str) -> bool:
+        with self.lock:
+            day = int(time.monotonic() // DAY_S)
+            if day != self.day:
+                self.day, self.counts = day, Counter()
+            key = network_of(host)
+            if self.counts[key] >= self.limit:
+                return False
+            self.counts[key] += 1
+            return True
 
 
 class RateLimiter:

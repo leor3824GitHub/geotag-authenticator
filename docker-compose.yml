@@ -34,6 +34,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       MAINTAINERS: ${MAINTAINERS:-}
+    mem_limit: 2g  # reading photos takes much memory, and must not take down the whole machine
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

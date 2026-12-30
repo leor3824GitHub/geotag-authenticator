@@ -36,7 +36,7 @@ Photos taken without a connection are signed and sent later. They are labeled as
 | No matching signed photo (`UNLINKED_FORENSIC`) | Nothing similar was found. This does **not** mean that the photo is false |
 | Signed, but resembles an earlier photo (`FLAGGED_DUPLICATE`) | The capture may reuse an earlier photo, or show the same view |
 
-A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations or duplicates. They must also pass a phone integrity check that is **not built yet**, so no project can get either status today.
+A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations, duplicates or near-blank photos. They must also pass a phone integrity check that is **not built yet**, so no project can get either status today.
 
 ## What it can and cannot do
 
@@ -119,7 +119,7 @@ The server stores the provider's account ID, the public name the person chooses 
 
 ## Rate limits
 
-Each network address has a limit per minute: 60 captures and capture challenges, 30 photo checks and project data uploads, 30 sign-in requests, and 300 other API requests. After that the API answers `429` with a `Retry-After` header, and the phone app keeps its photos and tries again later. Addresses are kept in memory only, and are not logged by the limiter.
+Each network address has a limit per minute: 60 captures and capture challenges, 30 photo checks and project data uploads, 30 sign-in requests, and 300 other API requests. It can also send 1,000 phone integrity checks a day. After that the API answers `429` with a `Retry-After` header, and the phone app keeps its photos and tries again later. Addresses are kept in memory only, and are not logged by the limiter.
 
 Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` in `.env` to the proxy's address. Otherwise all visitors share one limit. Set it only to a proxy you run, because anyone listed there can claim any address. The counts assume one server process.
 

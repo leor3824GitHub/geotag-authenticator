@@ -68,6 +68,7 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 ### Offline captures
 
 - A manifest with a null `nonce` is an offline capture and is stored with `capture_mode = 'OFFLINE'`. All others are `ONLINE` and need a valid nonce.
+- Refuse capture times before 2026 (`EARLIEST_CAPTURE`), and look for the nonce and an identical capture before asking Google. Each network address gets 1,000 token checks a day.
 - Offline captures are lower trust: their capture time is only the device's claim. Always show the label, and never count them toward `CORROBORATED` or `DISCREPANCY_FLAGGED`.
 
 ### GPS accuracy
@@ -83,9 +84,11 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 | `FLAGGED_DUPLICATE` | Capture submission only, never returned by a photo check: closely matches an older capture within the Hamming threshold |
 | `UNLINKED_FORENSIC` | No matching signed capture; this does not mean the photo is fake |
 
+Anyone can sign a copy of someone's photo. So when the exact match is an unchecked capture that is itself a duplicate, a photo check shows the earlier capture it resembles as `DERIVED_MATCH`, and gives the other's code in `later_copy`.
+
 ### Consensus
 
-- `CORROBORATED`: at least 3 captures reporting `matches_claim`, from 3 distinct `device_id_hash` values, across at least 2 calendar days. Each must be `ONLINE`, have `attestation_status = 'PASS'`, `is_mock_location = false`, not be marked `FLAGGED_DUPLICATE`, and be within `geofence_m + accuracy_m` of the pin. Calendar days are in Manila time (`CONSENSUS_TZ=Asia/Manila`).
+- `CORROBORATED`: at least 3 captures reporting `matches_claim`, from 3 distinct `device_id_hash` values, across at least 2 calendar days. Each must be `ONLINE`, have `attestation_status = 'PASS'`, `is_mock_location = false`, not be marked `FLAGGED_DUPLICATE`, have a pHash (near-blank photos have none), and be within `geofence_m + accuracy_m` of the pin. Calendar days are in Manila time (`CONSENSUS_TZ=Asia/Manila`).
 - DIME pins can be wrong. `import_dime.py` drops doubtful ones (`doubtful`) and fills missing ones from the title (`from_title`); its docstring gives the rules. People report wrong pins in `backend/tools/wrong_pins.csv`. Never guess a pin from an address.
 - A project with `withdrawn_at` set came from an upload that was undone, and stays only because captures refer to it. Leave it out of every list, search and lookup by ID (`store.LISTED`).
 - A project without a usable location (`location` is null, with the reason in `location_note`) can receive captures, but they never count toward a status, because there is no location to compare. Say so; never call such a photo "outside" the project area.

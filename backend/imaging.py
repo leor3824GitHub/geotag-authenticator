@@ -1,6 +1,8 @@
 import hashlib
 import io
+import threading
 import warnings
+from typing import BinaryIO
 
 import imagehash
 from PIL import Image, ImageOps, ImageStat
@@ -10,6 +12,21 @@ from errors import api_error
 
 # Near-blank images all get nearly the same pHash, so comparing them gives false matches.
 MIN_CONTRAST_STDDEV = 5.0
+
+# A small file can unpack to hundreds of megabytes, so only a few images are held in memory at once.
+MAX_AT_ONCE = 2
+MAX_WAIT_S = 5
+reading = threading.BoundedSemaphore(MAX_AT_ONCE)
+
+
+def read_image(file: BinaryIO, settings: Settings) -> tuple[str, str | None]:
+    """Read and hash an uploaded image, waiting briefly for a turn."""
+    if not reading.acquire(timeout=MAX_WAIT_S):
+        raise api_error(503, "server_busy", "Many photos are being checked. Try again in a minute.")
+    try:
+        return hash_image(file.read(settings.max_image_bytes + 1), settings)
+    finally:
+        reading.release()
 
 
 def hash_image(data: bytes, settings: Settings) -> tuple[str, str | None]:

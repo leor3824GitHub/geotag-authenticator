@@ -47,6 +47,9 @@ class Settings:
     rate_limits: dict[str, int] = field(
         default_factory=lambda: {"captures": 60, "files": 30, "sign_in": 30, "other": 300})
 
+    # Integrity tokens a day from one network address. Google allows 10,000 a day for the whole app by default.
+    max_tokens_per_day: int = 1000
+
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ

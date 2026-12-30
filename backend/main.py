@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, Form, Query, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -17,10 +17,10 @@ import uploads
 from attestation import Attestor, create_attestor
 from config import Settings
 from errors import api_error
-from imaging import hash_image
-from manifest import ContractId, Sha256Hex, parse_manifest, verify_signature
+from imaging import read_image
+from manifest import EARLIEST_CAPTURE, ContractId, Sha256Hex, parse_manifest, verify_signature
 from bodylimit import BodyLimiter
-from ratelimit import RateLimiter
+from ratelimit import DailyLimiter, RateLimiter
 
 WEB_PAGE = Path(__file__).parent.parent / "web" / "index.html"
 
@@ -34,6 +34,8 @@ IMAGE_MESSAGES = {
                        "Read the capture's other details before relying on it.",
     "DERIVED_MATCH": "This image closely resembles the photo in a signed capture, as a resized or compressed copy "
                      "would. Compare the details before relying on it.",
+    "LATER_COPY": "A later signed capture holds this exact file, but the photo closely resembles the earlier capture "
+                  "shown here. Compare both before relying on either.",
     "UNLINKED_FORENSIC": "No matching signed capture was found. This does not mean that the photo is false.",
 }
 
@@ -69,11 +71,19 @@ def check_area(west: float, south: float, east: float, north: float) -> None:
         raise api_error(422, "area_invalid", "West must be less than east, and south less than north.")
 
 
+def project_not_found():
+    return api_error(404, "project_not_found", "No cached project has this contract ID.")
+
+
+def nonce_invalid():
+    return api_error(409, "nonce_invalid", "Nonce is unknown, expired, already used, or for another device or project.")
+
+
 def resolve_project(conn: Connection, either_id: str) -> str:
     """The project code for a project code or contract ID."""
     codes = store.find_project_codes(conn, either_id)
     if not codes:
-        raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+        raise project_not_found()
     if len(codes) > 1:
         raise api_error(409, "project_ambiguous", "This contract covers several projects. Use the project code instead.")
     return codes[0]
@@ -105,8 +115,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     app.include_router(signin.create_router(settings, pool, fetch))
     app.include_router(uploads.create_router(settings, pool))
 
-    def read_image(upload: UploadFile) -> tuple[str, str | None]:
-        return hash_image(upload.file.read(settings.max_image_bytes + 1), settings)
+    tokens = DailyLimiter(settings.max_tokens_per_day)
 
     def receipt(capture: dict) -> dict:
         code = capture["verification_code"]
@@ -186,9 +195,9 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/v1/projects/{contract_id}")
     def get_project(contract_id: str):
         with pool.connection() as conn:
-            project = store.get_project(conn, contract_id, settings.consensus_tz)
+            project = "\0" not in contract_id and store.get_project(conn, contract_id, settings.consensus_tz)
         if not project:
-            raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            raise project_not_found()
         return project
 
     @app.get("/v1/projects/{contract_id}/captures")
@@ -198,8 +207,8 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ):
         with pool.connection() as conn:
-            if not store.get_project(conn, contract_id, settings.consensus_tz):
-                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            if "\0" in contract_id or not store.get_project(conn, contract_id, settings.consensus_tz):
+                raise project_not_found()
             return store.list_captures(conn, contract_id, settings.consensus_tz, limit, offset)
 
     @app.post("/v1/captures/challenge", status_code=201)
@@ -210,6 +219,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
 
     @app.post("/v1/captures", status_code=201)
     def submit_capture(
+        request: Request,
         response: Response,
         image: Annotated[UploadFile, File()],
         manifest: Annotated[str, Form(description="Canonical JSON, exactly as signed")],
@@ -226,10 +236,28 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         skew = timedelta(seconds=settings.clock_skew_s)
         if parsed.captured_time > datetime.now(timezone.utc) + skew:
             raise api_error(422, "capture_time_invalid", "Capture time is in the future.")
-        image_sha256, phash = read_image(image)
+        if parsed.captured_time < EARLIEST_CAPTURE:
+            raise api_error(422, "capture_time_invalid", "Capture time is too long ago. Check the phone's date.")
+        image_sha256, phash = read_image(image.file, settings)
         if image_sha256 != parsed.image_sha256:
             raise api_error(422, "image_mismatch", "Image does not match the hash in the manifest.")
         manifest_sha256 = hashlib.sha256(manifest.encode()).hexdigest()
+        # Refuse what cannot be stored before asking Google, whose daily number of checks is limited.
+        with pool.connection() as conn:
+            usable = True
+            if parsed.nonce:
+                # Before looking for the capture: the other way round, one stored in between would seem refused.
+                codes = store.find_project_codes(conn, parsed.contract_id) if parsed.contract_id else []
+                usable = any(store.is_nonce_usable(conn, parsed, code) for code in codes or [None])
+            if existing := store.get_capture_by_manifest(conn, manifest_sha256):
+                response.status_code = 200
+                return receipt(existing)
+            if parsed.contract_id:
+                resolve_project(conn, parsed.contract_id)
+            if not usable:
+                raise nonce_invalid()
+        if attestation_token and not tokens.allow(request.client.host if request.client else ""):
+            raise api_error(429, "too_many_checks", "Too many phone checks from your network today. Try again tomorrow.")
         attestation_status = attestor.verify(attestation_token, manifest_sha256)
         if attestation_status == "FAIL":
             raise api_error(403, "attestation_failed", "Device attestation failed.")
@@ -244,9 +272,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             if parsed.nonce:
                 challenge = store.consume_nonce(conn, parsed, project_code)
                 if not challenge:
-                    raise api_error(
-                        409, "nonce_invalid", "Nonce is unknown, expired, already used, or for another device or project."
-                    )
+                    raise nonce_invalid()
                 if parsed.captured_time < challenge["issued_at"] - skew:
                     raise api_error(422, "capture_time_invalid", "Capture time is before the nonce was issued.")
             duplicate = store.find_exact(conn, image_sha256) or store.find_similar(
@@ -261,27 +287,25 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/v1/verify/{verification_code}")
     def verify_code(verification_code: str):
         with pool.connection() as conn:
-            capture = store.get_capture(conn, verification_code.strip().upper())
+            capture = "\0" not in verification_code and store.get_capture(conn, verification_code.strip().upper())
         if not capture:
             raise api_error(404, "capture_not_found", "No capture has this verification code.")
         return receipt(capture)
 
     @app.post("/v1/verify/image")
     def verify_image(image: Annotated[UploadFile, File()]):
-        image_sha256, phash = read_image(image)
+        image_sha256, phash = read_image(image.file, settings)
         with pool.connection() as conn:
-            if match := store.find_exact(conn, image_sha256):
-                status = "CRYPTO_VERIFIED"
-            elif match := store.find_similar(conn, phash, settings.phash_threshold):
-                status = "DERIVED_MATCH"
-            else:
-                status = "UNLINKED_FORENSIC"
+            match, exact = store.match_image(conn, image_sha256, phash, settings.phash_threshold)
+            status = "UNLINKED_FORENSIC" if not match else "CRYPTO_VERIFIED" if match is exact else "DERIVED_MATCH"
+            later_copy = exact["verification_code"] if exact and match is not exact else None
             capture = store.get_capture(conn, match["verification_code"]) if match else None
         return {
             "status": status,
-            "message": IMAGE_MESSAGES[status],
+            "message": IMAGE_MESSAGES["LATER_COPY" if later_copy else status],
             "hamming_distance": match["hamming"] if match else None,
             "capture": capture,
+            "later_copy": later_copy,  # the code of a later capture of exactly this file
         }
 
     return app

@@ -18,6 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from errors import api_error
 
 MAX_MANIFEST_CHARS = 4096
+# Before the app existed. Dates near year 1 also cannot be read back once converted to Manila time.
+EARLIEST_CAPTURE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 ContractId = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")]

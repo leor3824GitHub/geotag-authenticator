@@ -38,6 +38,21 @@ test.describe('checking a photo', () => {
   }
 });
 
+test('a photo that was signed again later shows the original, and links to the later capture', async ({ page, request }) => {
+  const later = codes().duplicate;
+  // Only the server's tests can make this case, because it needs a photo signed by someone else.
+  const { capture } = await (await request.get(`/v1/verify/${codes().online}`)).json();
+  await page.route('**/v1/verify/image', (route) =>
+    route.fulfill({ json: { status: 'DERIVED_MATCH', message: '', hamming_distance: 0, capture, later_copy: later } }));
+  await page.goto('/');
+  await page.setInputFiles('#file', photo('resized'));
+  await expect(headline(page)).toHaveText('Looks like a signed photo');
+  const caution = page.locator('.checks li.caution').filter({ hasText: 'later capture of this exact file' });
+  await expect(caution).toBeVisible();
+  await caution.getByRole('link', { name: later }).click();
+  await expect(page).toHaveURL(`/v/${later}`);
+});
+
 test('a code opens its capture, an unknown one says so, and Back returns', async ({ page }) => {
   await page.goto('/');
   await page.fill('#code', codes().online.replaceAll('-', '').toLowerCase());

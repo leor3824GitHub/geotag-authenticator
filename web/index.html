@@ -623,6 +623,9 @@ const FIL = {
   "To confirm that a printed or posted photo is the same one, check the photo itself below.": "Para makumpirma na iyon din ang naka-print o naka-post na photo, i-check ang mismong photo sa ibaba.",
   "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
   "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
+  "A later signed capture holds this exact file, but the photo closely resembles the earlier capture shown here. Compare both before relying on either.": "May mas huling signed capture na may mismong file na ito, pero kahawig na kahawig ng photo ang mas naunang capture na nakikita rito. Ikumpara ang dalawa bago umasa sa alinman.",
+  "The later capture of this exact file:": "Ang mas huling capture ng mismong file na ito:",
+  "Many photos are being checked. Try again in a minute.": "Maraming photo ang sinusuri ngayon. Subukan ulit pagkalipas ng isang minuto.",
   "No matching signed capture was found. This does not mean that the photo is false.": "Walang nahanap na katugmang signed capture. Hindi ibig sabihin nito na hindi totoo ang photo.",
   "Near me sends your location rounded to about 1 km, to sort the list and move the map. The map images come from OpenStreetMap, which can tell roughly which area you are viewing.": "Kapag pinindot ang Malapit sa akin, ipapadala ang location mo na naka-round sa mga 1 km, para maayos ang listahan at mailipat ang mapa. Galing sa OpenStreetMap ang mga larawan ng mapa, kaya malalaman nito kung anong lugar, humigit-kumulang, ang tinitingnan mo.",
   "Region": "Rehiyon",
@@ -1101,14 +1104,17 @@ function details(capture, project) {
   return parts;
 }
 
-function show({ headline, status = "", message = "", capture = null, project = null, photo = null }) {
+function show({ headline, status = "", message = "", capture = null, project = null, photo = null, later_copy: laterCopy = null }) {
   $("headline").textContent = t(headline);
   $("status").textContent = status && t("Status: {status}", { status });
   $("message").textContent = t(message);
   $("back").hidden = true;
-  const cautions = capture ? captureChecks(capture).filter((check) => check.className === "caution").length : 0;
+  const cautions = capture ? captureChecks(capture).filter((check) => check.className === "caution").length + (laterCopy ? 1 : 0) : 0;
   $("tally").textContent = cautions ? count(cautions, "{n} caution", "{n} cautions") : "";
-  $("details").replaceChildren(...(capture ? details(capture, project) : []));
+  $("details").replaceChildren(
+    ...(laterCopy ? [el("ul", { className: "checks cautions" }, el("li", { className: "caution" }, t("The later capture of this exact file:"), " ",
+      el("a", { href: `/v/${encodeURIComponent(laterCopy)}`, textContent: laterCopy }), "."))] : []),
+    ...(capture ? details(capture, project) : []));
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
   $("preview").hidden = !photo;
   if (photo) $("preview").src = URL.createObjectURL(photo);

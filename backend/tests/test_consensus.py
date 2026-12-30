@@ -1,8 +1,10 @@
+import io
 import json
 from pathlib import Path
 
 import pytest
 from conftest import Device, make_photo
+from PIL import Image
 
 # The phone's tests read this file too.
 GEOFENCE = json.loads(Path(__file__).with_name("geofence_v1.json").read_text(encoding="utf-8"))
@@ -70,6 +72,20 @@ def test_recycled_photo_does_not_count(submit, db, consensus):
     assert consensus() is None
     submit_on(submit, db, DAY2)
     assert consensus() == "CORROBORATED"
+
+
+def test_near_blank_photos_do_not_count(submit, consensus):
+    def blank(shade):
+        out = io.BytesIO()
+        Image.new("RGB", (640, 480), (shade, 0, 0)).save(out, "PNG")
+        return out.getvalue()
+
+    submit(photo=blank(0), report="no_project")
+    submit(photo=blank(1), report="no_project")
+    submit(report="no_project")
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
 
 
 def test_recycled_photo_does_not_flag_discrepancy(submit, consensus):

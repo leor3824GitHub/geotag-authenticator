@@ -305,6 +305,7 @@ def get_consensus(conn: Connection, contract_id: str, tz: str) -> dict:
               AND c.attestation_status = 'PASS'
               AND NOT c.is_mock_location
               AND c.duplicate_of IS NULL
+              AND c.phash IS NOT NULL  -- too little detail to tell whether it is a duplicate
               AND ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m)
         )
         SELECT count(DISTINCT device_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
@@ -336,15 +337,22 @@ def create_challenge(conn: Connection, device_id_hash: str, contract_id: str | N
     ).fetchone()
 
 
+NONCE_USABLE = """
+    nonce = %s AND device_id_hash = %s AND used_at IS NULL AND expires_at > now()
+    AND (contract_id IS NULL OR contract_id = %s)
+"""
+
+
+def is_nonce_usable(conn: Connection, manifest: Manifest, project_code: str | None) -> bool:
+    """An early look that uses nothing up. Only consume_nonce decides."""
+    return conn.execute(f"SELECT 1 FROM challenges WHERE {NONCE_USABLE}",
+                        (manifest.nonce, manifest.device_id_hash, project_code)).fetchone() is not None
+
+
 def consume_nonce(conn: Connection, manifest: Manifest, project_code: str | None) -> dict | None:
     """Mark the nonce used, in one statement so that it cannot be used twice."""
     return conn.execute(
-        """
-        UPDATE challenges SET used_at = now()
-        WHERE nonce = %s AND device_id_hash = %s AND used_at IS NULL AND expires_at > now()
-          AND (contract_id IS NULL OR contract_id = %s)
-        RETURNING issued_at
-        """,
+        f"UPDATE challenges SET used_at = now() WHERE {NONCE_USABLE} RETURNING issued_at",
         (manifest.nonce, manifest.device_id_hash, project_code),
     ).fetchone()
 
@@ -354,25 +362,42 @@ def lock_captures(conn: Connection) -> None:
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (CAPTURE_LOCK,))
 
 
-def find_similar(conn: Connection, phash: str | None, threshold: int) -> dict | None:
+def find_similar(conn: Connection, phash: str | None, threshold: int, *, originals_first: bool = False) -> dict | None:
+    """The closest capture. With `originals_first`, one marked as a duplicate comes after any that is not."""
     if phash is None:
         return None
     return conn.execute(
         """
         SELECT id, verification_code, hamming
-        FROM (SELECT id, verification_code, bit_count(phash # %s::text::bit(64)) AS hamming
+        FROM (SELECT id, verification_code, duplicate_of, bit_count(phash # %s::text::bit(64)) AS hamming
               FROM captures WHERE phash IS NOT NULL) s
-        WHERE hamming <= %s ORDER BY hamming, id LIMIT 1
+        WHERE hamming <= %s ORDER BY %s AND duplicate_of IS NOT NULL, hamming, id LIMIT 1
         """,
-        (phash, threshold),
+        (phash, threshold, originals_first),
     ).fetchone()
 
 
 def find_exact(conn: Connection, image_sha256: str) -> dict | None:
     return conn.execute(
-        "SELECT id, verification_code, 0 AS hamming FROM captures WHERE image_sha256 = %s ORDER BY id LIMIT 1",
+        "SELECT id, verification_code, 0 AS hamming, duplicate_of, attestation_status FROM captures "
+        "WHERE image_sha256 = %s ORDER BY id LIMIT 1",
         (image_sha256,),
     ).fetchone()
+
+
+def match_image(conn: Connection, image_sha256: str, phash: str | None, threshold: int) -> tuple[dict | None, dict | None]:
+    """The capture to show for a photo, and the capture of exactly this file, if any.
+
+    Anyone can sign a copy of someone's photo with false details. So an unchecked capture that was marked as a
+    duplicate gives way to the earlier capture that it resembles.
+    """
+    exact = find_exact(conn, image_sha256)
+    if exact and (exact["duplicate_of"] is None or exact["attestation_status"] == "PASS"):
+        return exact, exact
+    similar = find_similar(conn, phash, threshold, originals_first=True)
+    if exact and similar and similar["id"] >= exact["id"]:
+        similar = None  # only an earlier capture can be the original
+    return similar or exact, exact
 
 
 def get_capture(conn: Connection, code: str) -> dict | None:
