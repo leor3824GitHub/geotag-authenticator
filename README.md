@@ -4,6 +4,62 @@ An open-source, read-only tool for checking photos of Philippine public infrastr
 
 > **Disclaimer:** This software is an independent civic-tech verification utility. It is **not** an official portal or audit determination of COA, DBM, DPWH, or any Philippine government agency. Status labels indicate technical evidence checks, not legal findings of fraud.
 
+## How it works
+
+1. **Take a photo in the app.** It uses the live camera only; there is no way to pick a photo from the gallery.
+2. **The phone signs it.** The app fingerprints the photo (SHA-256) and signs that fingerprint together with the location, GPS accuracy, time and project. The signing key is made on the phone and cannot be copied out of it.
+3. **The server checks it** and gives the photo a code such as `VT-8K2M-9P`, with a link and QR code.
+4. **Anyone can look it up.** Enter the code or scan the QR code to see the record, or drop a photo on the web page to search for a matching signed one.
+
+### What the server checks
+
+The server does not take the phone's word for anything it can work out itself, and it never uses a photo's EXIF data as proof.
+
+| Check | What it shows |
+| --- | --- |
+| Signature (ECDSA P-256) | The photo, location, time and project have not changed since the phone signed them |
+| Photo fingerprint | The photo received is the one that was signed |
+| One-time number from the server, valid for 5 minutes | An online capture was signed within minutes of the server's request and is not an old one sent again |
+| GPS accuracy | Readings worse than 50 m are refused |
+| Distance to the project | Whether the reported location is within the project's area, allowing for GPS accuracy |
+| Simulated location | Whether the phone reported a simulated GPS location. The capture is kept, but labeled |
+| Similar earlier photos | Whether the photo closely resembles one already submitted |
+
+Photos taken without a connection are signed and sent later. They are labeled as offline, because their time is only the phone's own claim.
+
+### What the results mean
+
+| Result | Meaning |
+| --- | --- |
+| Exact copy of a signed photo (`CRYPTO_VERIFIED`) | The file is identical to a signed photo |
+| Looks like a signed photo (`DERIVED_MATCH`) | Probably a resized or compressed copy. Compare the details yourself |
+| No matching signed photo (`UNLINKED_FORENSIC`) | Nothing similar was found. This does **not** mean that the photo is false |
+| Signed, but resembles an earlier photo (`FLAGGED_DUPLICATE`) | The capture may reuse an earlier photo, or show the same view |
+
+A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations or duplicates. They must also pass a phone integrity check that is **not built yet**, so no project can get either status today.
+
+## What it can and cannot do
+
+| It can | It cannot |
+| --- | --- |
+| Show that a signed photo and its details were not changed afterward | Prove that the scene is real. Someone could photograph a screen or a print |
+| Recognize an exact copy of a signed photo, and usually a resized or compressed one | Reliably match photos that were heavily cropped, or printed and then photographed at an angle |
+| Point out reused photos, if the earlier one was also submitted here | Say anything about photos that were never captured with the app, including where or when they were taken |
+| Label simulated locations that the phone reports | Detect every false location. A modified phone can hide one, or run a changed copy of the app |
+| Compare a photo's location with the project's recorded location | Know that the recorded location is right, or compare anything when a project has none |
+| Work offline and send photos later | Confirm when an offline photo was taken |
+| Count each phone once when several people report on a project | Say who took a photo |
+| Collect evidence for people to review | Decide whether a project is complete, well built or lawful |
+
+**Current limits.** The phone integrity check (Play Integrity) is not built, so every capture is labeled as coming from an unchecked phone, and its photo and location could have been faked. The app has not been field-tested, there is no iPhone version, and the server does not limit how many requests it accepts. Treat it as a working prototype, not as proof. [SECURITY.md](SECURITY.md) lists the known limitations.
+
+### Privacy
+
+- The server compares photos and then discards them. It keeps only their fingerprints, so a lookup shows a capture's details but not the photo.
+- Phones are identified by a hash of their signing key. No name, account or phone number is asked for, and the phone's identifier is never shown publicly.
+- **Anyone with a capture's code can see its exact location and time.** A project's public list shows its captures' codes, so do not capture a place you want to keep private.
+- The app asks for your location only when you use it. Searching nearby sends a position rounded to about 1 km.
+
 ## Quick start
 
 Requires Docker.
