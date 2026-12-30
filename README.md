@@ -32,7 +32,7 @@ Photos taken without a connection are signed and sent later. They are labeled as
 | Result | Meaning |
 | --- | --- |
 | Exact copy of a signed photo (`CRYPTO_VERIFIED`) | The file is identical to a signed photo |
-| Looks like a signed photo (`DERIVED_MATCH`) | Probably a resized or compressed copy. Compare the details yourself |
+| Looks like a signed photo (`DERIVED_MATCH`) | It may be a resized copy, an edited one, or another photo of a similar view. Compare the details yourself |
 | No matching signed photo (`UNLINKED_FORENSIC`) | Nothing similar was found. This does **not** mean that the photo is false |
 | Signed, but resembles an earlier photo (`FLAGGED_DUPLICATE`) | The capture may reuse an earlier photo, or show the same view |
 

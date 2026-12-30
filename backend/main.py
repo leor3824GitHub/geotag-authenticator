@@ -36,8 +36,9 @@ DISCLAIMER = (
 IMAGE_MESSAGES = {
     "CRYPTO_VERIFIED": "This file is identical to the photo in a signed capture. "
                        "Read the capture's other details before relying on it.",
-    "DERIVED_MATCH": "This image closely resembles the photo in a signed capture, as a resized or compressed copy "
-                     "would. Compare the details before relying on it.",
+    "DERIVED_MATCH": "This image closely resembles the photo in a signed capture, but is not the same file. "
+                     "It may be a resized copy, an edited one, or another photo of a similar view. "
+                     "Compare the details before relying on it.",
     "LATER_COPY": "A later signed capture holds this exact file, but the photo closely resembles the earlier capture "
                   "shown here. Compare both before relying on either.",
     "UNLINKED_FORENSIC": "No matching signed capture was found. This does not mean that the photo is false.",
