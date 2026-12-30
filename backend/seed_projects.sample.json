@@ -16,5 +16,185 @@
     "longitude": 120.82,
     "geofence_m": 250,
     "source_url": "https://example.org/projects/SAMPLE-0002"
+  },
+  {
+    "contract_id": "SAMPLE-0003",
+    "name": "Synthetic sample: bridge rehabilitation, Ilocos area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 18.23,
+    "longitude": 120.62,
+    "geofence_m": 150,
+    "source_url": "https://example.org/projects/SAMPLE-0003"
+  },
+  {
+    "contract_id": "SAMPLE-0004",
+    "name": "Synthetic sample: slope protection, Cordillera area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 16.44,
+    "longitude": 120.63,
+    "geofence_m": 200,
+    "source_url": "https://example.org/projects/SAMPLE-0004"
+  },
+  {
+    "contract_id": "SAMPLE-0005",
+    "name": "Synthetic sample: farm-to-market road, Cagayan Valley area",
+    "agency": "Sample Provincial Government",
+    "latitude": 17.64,
+    "longitude": 121.76,
+    "geofence_m": 400,
+    "source_url": "https://example.org/projects/SAMPLE-0005"
+  },
+  {
+    "contract_id": "SAMPLE-0006",
+    "name": "Synthetic sample: drainage improvement, Central Luzon area",
+    "agency": "Sample City Government",
+    "latitude": 15.06,
+    "longitude": 120.72,
+    "geofence_m": 150,
+    "source_url": "https://example.org/projects/SAMPLE-0006"
+  },
+  {
+    "contract_id": "SAMPLE-0007",
+    "name": "Synthetic sample: school building, two storeys, Batangas area",
+    "agency": "Sample Schools Division Office",
+    "latitude": 13.79,
+    "longitude": 121.09,
+    "geofence_m": 80,
+    "source_url": "https://example.org/projects/SAMPLE-0007"
+  },
+  {
+    "contract_id": "SAMPLE-0008",
+    "name": "Synthetic sample: multi-purpose building, Bicol area",
+    "agency": "Sample Municipal Government",
+    "latitude": 13.65,
+    "longitude": 123.22,
+    "geofence_m": 80,
+    "source_url": "https://example.org/projects/SAMPLE-0008"
+  },
+  {
+    "contract_id": "SAMPLE-0009",
+    "name": "Synthetic sample: flood control dike, Albay area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 13.17,
+    "longitude": 123.7,
+    "geofence_m": 300,
+    "source_url": "https://example.org/projects/SAMPLE-0009"
+  },
+  {
+    "contract_id": "SAMPLE-0010",
+    "name": "Synthetic sample: rural health unit, Palawan area",
+    "agency": "Sample Municipal Government",
+    "latitude": 9.77,
+    "longitude": 118.77,
+    "geofence_m": 80,
+    "source_url": "https://example.org/projects/SAMPLE-0010"
+  },
+  {
+    "contract_id": "SAMPLE-0011",
+    "name": "Synthetic sample: road widening, Iloilo area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 10.75,
+    "longitude": 122.59,
+    "geofence_m": 500,
+    "source_url": "https://example.org/projects/SAMPLE-0011"
+  },
+  {
+    "contract_id": "SAMPLE-0012",
+    "name": "Synthetic sample: public market, Negros area",
+    "agency": "Sample City Government",
+    "latitude": 10.7,
+    "longitude": 122.98,
+    "geofence_m": 100,
+    "source_url": "https://example.org/projects/SAMPLE-0012"
+  },
+  {
+    "contract_id": "SAMPLE-0013",
+    "name": "Synthetic sample: seawall, Cebu area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 10.35,
+    "longitude": 123.92,
+    "geofence_m": 250,
+    "source_url": "https://example.org/projects/SAMPLE-0013"
+  },
+  {
+    "contract_id": "SAMPLE-0014",
+    "name": "Synthetic sample: evacuation center, Leyte area",
+    "agency": "Sample Provincial Government",
+    "latitude": 11.27,
+    "longitude": 124.97,
+    "geofence_m": 100,
+    "source_url": "https://example.org/projects/SAMPLE-0014"
+  },
+  {
+    "contract_id": "SAMPLE-0015",
+    "name": "Synthetic sample: bridge construction, Bohol area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 9.68,
+    "longitude": 123.88,
+    "geofence_m": 150,
+    "source_url": "https://example.org/projects/SAMPLE-0015"
+  },
+  {
+    "contract_id": "SAMPLE-0016",
+    "name": "Synthetic sample: water supply system, Negros Oriental area",
+    "agency": "Sample Municipal Government",
+    "latitude": 9.34,
+    "longitude": 123.27,
+    "geofence_m": 200,
+    "source_url": "https://example.org/projects/SAMPLE-0016"
+  },
+  {
+    "contract_id": "SAMPLE-0017",
+    "name": "Synthetic sample: flood control channel, Northern Mindanao area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 8.51,
+    "longitude": 124.62,
+    "geofence_m": 400,
+    "source_url": "https://example.org/projects/SAMPLE-0017"
+  },
+  {
+    "contract_id": "SAMPLE-0018",
+    "name": "Synthetic sample: school building, single storey, Davao area",
+    "agency": "Sample Schools Division Office",
+    "latitude": 7.1,
+    "longitude": 125.58,
+    "geofence_m": 80,
+    "source_url": "https://example.org/projects/SAMPLE-0018"
+  },
+  {
+    "contract_id": "SAMPLE-0019",
+    "name": "Synthetic sample: farm-to-market road, Zamboanga area",
+    "agency": "Sample Provincial Government",
+    "latitude": 6.95,
+    "longitude": 122.11,
+    "geofence_m": 500,
+    "source_url": "https://example.org/projects/SAMPLE-0019"
+  },
+  {
+    "contract_id": "SAMPLE-0020",
+    "name": "Synthetic sample: fish port, SOCCSKSARGEN area",
+    "agency": "Sample City Government",
+    "latitude": 6.08,
+    "longitude": 125.14,
+    "geofence_m": 150,
+    "source_url": "https://example.org/projects/SAMPLE-0020"
+  },
+  {
+    "contract_id": "SAMPLE-0021",
+    "name": "Synthetic sample: road concreting, Caraga area",
+    "agency": "Sample District Engineering Office",
+    "latitude": 8.92,
+    "longitude": 125.51,
+    "geofence_m": 400,
+    "source_url": "https://example.org/projects/SAMPLE-0021"
+  },
+  {
+    "contract_id": "SAMPLE-0022",
+    "name": "Synthetic sample: barangay health station, Cotabato area",
+    "agency": "Sample Municipal Government",
+    "latitude": 7.25,
+    "longitude": 124.28,
+    "geofence_m": 60,
+    "source_url": "https://example.org/projects/SAMPLE-0022"
   }
 ]

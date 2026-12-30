@@ -24,6 +24,7 @@ from main import create_app  # noqa: E402
 from manifest import canonical_json, public_key_bytes  # noqa: E402
 
 LEFTOVER_AGE_S = 3600
+TEST_SEED = "tests/seed_projects.test.json"  # fixed two projects, so search tests stay exact
 
 
 class FakeAttestor:
@@ -87,7 +88,7 @@ def attestor():
 
 @pytest.fixture(scope="session")
 def app_client(database_url, attestor):
-    with TestClient(create_app(Settings(database_url=database_url), attestor)) as client:
+    with TestClient(create_app(Settings(database_url=database_url, seed_file=TEST_SEED), attestor)) as client:
         yield client
 
 

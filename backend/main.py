@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         pool.open(wait=True)
         try:
             with pool.connection() as conn:
-                store.set_up(conn)
+                store.set_up(conn, settings.seed_file)
             yield
         finally:
             pool.close()

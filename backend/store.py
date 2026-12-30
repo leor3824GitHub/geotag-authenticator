@@ -28,11 +28,11 @@ CAPTURE_SELECT = """
 """
 
 
-def set_up(conn: Connection) -> None:
-    """Apply the schema and refresh the project cache from the seed file."""
+def set_up(conn: Connection, seed_file: str) -> None:
+    """Apply the schema and refresh the project cache from the seed file (a path relative to backend/)."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
-    projects = json.loads((HERE / "seed_projects.sample.json").read_text(encoding="utf-8"))
+    projects = json.loads((HERE / seed_file).read_text(encoding="utf-8"))
     with conn.cursor() as cur:
         cur.executemany(
             """

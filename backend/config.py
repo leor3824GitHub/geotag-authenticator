@@ -14,6 +14,7 @@ class Settings:
     consensus_tz: str = "Asia/Manila"
     max_image_bytes: int = 20 * 1024 * 1024
     max_image_pixels: int = 64_000_000
+    seed_file: str = "seed_projects.sample.json"  # relative to backend/
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -25,4 +26,5 @@ class Settings:
             max_accuracy_m=float(env.get("MAX_ACCURACY_M", cls.max_accuracy_m)),
             phash_threshold=int(env.get("PHASH_THRESHOLD", cls.phash_threshold)),
             consensus_tz=env.get("CONSENSUS_TZ", cls.consensus_tz),
+            seed_file=env.get("SEED_FILE", cls.seed_file),
         )
