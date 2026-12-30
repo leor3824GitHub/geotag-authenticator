@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 import signin
 import store
+import uploads
 from attestation import Attestor, create_attestor
 from config import Settings
 from errors import api_error
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
 
     app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
     app.include_router(signin.create_router(settings, pool, fetch))
+    app.include_router(uploads.create_router(settings, pool))
 
     def read_image(upload: UploadFile) -> tuple[str, str | None]:
         return hash_image(upload.file.read(settings.max_image_bytes + 1), settings)

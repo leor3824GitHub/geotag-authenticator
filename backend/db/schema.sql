@@ -124,12 +124,19 @@ CREATE TABLE IF NOT EXISTS uploads (
     review_reason     text,
     undone_by         bigint REFERENCES accounts,
     undone_at         timestamptz,
+    revision          integer NOT NULL DEFAULT 1,  -- grows when the preview is made again
+    unchanged         integer NOT NULL DEFAULT 0,  -- projects in the export that are already here, just the same
+    not_in_export     integer NOT NULL DEFAULT 0,
     CONSTRAINT uploads_reviewed CHECK (
         (state <> 'PENDING') = (reviewed_by IS NOT NULL) AND (reviewed_by IS NULL) = (reviewed_at IS NULL)),
     CONSTRAINT uploads_undone CHECK (
         (state = 'UNDONE') = (undone_by IS NOT NULL) AND (undone_by IS NULL) = (undone_at IS NULL)),
     CONSTRAINT uploads_rejected_with_reason CHECK (state <> 'REJECTED' OR review_reason IS NOT NULL)
 );
+ALTER TABLE uploads
+    ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS unchanged integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS not_in_export integer NOT NULL DEFAULT 0;
 -- The same file can be tried again only after it was rejected or undone.
 CREATE UNIQUE INDEX IF NOT EXISTS uploads_active_file ON uploads (file_sha256) WHERE state IN ('PENDING', 'APPROVED');
 
@@ -139,6 +146,8 @@ CREATE TABLE IF NOT EXISTS upload_changes (
     old_values   jsonb,  -- NULL for an added project
     new_values   jsonb NOT NULL,
     flags        text[] NOT NULL DEFAULT '{}',
+    related      text[] NOT NULL DEFAULT '{}',  -- other projects with the same name or pin
     PRIMARY KEY (upload_id, contract_id)
 );
+ALTER TABLE upload_changes ADD COLUMN IF NOT EXISTS related text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS upload_changes_contract_id ON upload_changes (contract_id);

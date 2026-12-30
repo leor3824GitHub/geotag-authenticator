@@ -1,6 +1,6 @@
 # Plan: contributing Project DIME data through the web page
 
-Status: steps 1 to 3 are done. The web upload itself is not built.
+Status: steps 1 to 4 are done. The pages in step 5 are not built, so uploading works only through the API.
 
 ## Goal
 

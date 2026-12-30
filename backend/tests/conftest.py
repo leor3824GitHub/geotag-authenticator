@@ -9,6 +9,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 import pytest
@@ -143,3 +144,54 @@ def submit(client):
         return client.post("/v1/captures", data=form, files={"image": ("p.jpg", upload or photo, "image/jpeg")})
 
     return _submit
+
+
+# Signing in
+
+BASE = "http://localhost:8000"
+ORIGIN = {"Origin": BASE}
+
+
+class FakeSites:
+    """Answers as the sign-in providers do, and remembers what it was asked."""
+
+    def __init__(self):
+        self.calls = []
+        self.token = {"access_token": "synthetic-token"}
+        self.profile = {"id": 101, "login": "synthetic-user", "email": "person@example.org"}
+
+    def __call__(self, url, *, form=None, token=None):
+        self.calls.append((url, form, token))
+        answer = self.token if form else self.profile
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@pytest.fixture
+def sites():
+    return FakeSites()
+
+
+@pytest.fixture
+def make_browser(database_url, attestor, sites, client, db):
+    db.execute("TRUNCATE accounts CASCADE")
+    settings = Settings(
+        database_url=database_url, seed_file=TEST_SEED, public_base_url=BASE,
+        sign_in={"github": ("gh-id", "gh-secret"), "google": ("go-id", "go-secret")},
+        maintainers=frozenset({"github:101"}),
+    )
+    with TestClient(create_app(settings, attestor, sites), base_url=BASE, follow_redirects=False) as first:
+        yield lambda: TestClient(first.app, base_url=BASE, follow_redirects=False)
+
+
+def start(browser, provider="github"):
+    response = browser.get(f"/auth/{provider}/login")
+    assert response.status_code == 303
+    url = urlsplit(response.headers["location"])
+    return url, {k: v[0] for k, v in parse_qs(url.query).items()}
+
+
+def sign_in(browser, provider="github"):
+    _, query = start(browser, provider)
+    return browser.get(f"/auth/{provider}/callback", params={"code": "synthetic-code", "state": query["state"]})

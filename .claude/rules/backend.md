@@ -15,6 +15,7 @@ paths:
 | `imaging.py` | Decoding and hashing images |
 | `attestation.py` | `Attestor` implementations |
 | `signin.py` | Sign-in with GitHub and Google, sessions, and the check that a request came from our own page |
+| `uploads.py` | Contributed DIME exports: preview, approval, undo and the public log |
 | `config.py` | Settings. Add an environment variable only when deployments need to differ. |
 
 ## Requests

@@ -50,6 +50,7 @@ import sys
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from itertools import islice
 from pathlib import Path
 
 FILES = {"main": "main-projects.csv", "components": "project-components.csv", "contracts": "contracts.csv"}
@@ -74,11 +75,18 @@ TITLE_POINT = re.compile(r"(?<![\d.])(\d{1,2}\.\d{3,})\D{1,6}(1[12]\d\.\d{3,})(?
 DEFAULT_AGENCY = "Not stated in export"
 SOURCE_NAME = "Project DIME, Department of Budget and Management"
 EARTH_M_PER_DEG = 111_320
+MAX_PINS_PER_CELL = 500  # in about 110 m; no real export comes near it, and more would take very long to compare
 
 
-def read_table(text: str) -> tuple[list[dict], date | None, list[str]]:
+class ExportError(ValueError):
+    """The export cannot be used. The message is for the person who supplied it."""
+
+
+def read_table(text: str, max_rows: int | None = None) -> tuple[list[dict], date | None, list[str]]:
     """Rows of one export CSV, its column names, and the export date from its 'Generated from ... at 12/30/2026' banner."""
     text = text.lstrip("\ufeff")
+    if "\0" in text:
+        raise ExportError("A file in the export holds NUL characters, which text never has.")
     exported = None
     if text.startswith("Generated from"):
         banner, _, text = text.partition("\n")
@@ -86,28 +94,44 @@ def read_table(text: str) -> tuple[list[dict], date | None, list[str]]:
             month, day, year = map(int, found.groups())
             exported = date(year, month, day)
     reader = csv.DictReader(io.StringIO(text, newline=""))
-    return list(reader), exported, list(reader.fieldnames or ())
+    rows = list(islice(reader, max_rows and max_rows + 1))
+    if max_rows and len(rows) > max_rows:
+        raise ExportError(f"A file in the export has more than {max_rows:,} rows.")
+    return rows, exported, list(reader.fieldnames or ())
 
 
-def read_export(path: Path) -> dict:
-    """The three tables from the export ZIP or a folder of its CSV files, and the export date."""
-    if path.is_dir():
+def read_member(archive: zipfile.ZipFile, name: str, max_bytes: int | None) -> str:
+    if archive.getinfo(name).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise ExportError(f"{name} is packed in a way that DIME does not use.")
+    with archive.open(name) as file:  # the size that a ZIP states can be false, so count what comes out
+        data = file.read(-1 if max_bytes is None else max_bytes + 1)
+    if max_bytes is not None and len(data) > max_bytes:
+        raise ExportError("The export is too large once unpacked.")
+    return data.decode("utf-8-sig")
+
+
+def read_export(path, *, max_bytes: int | None = None, max_rows: int | None = None) -> dict:
+    """The three tables from the export ZIP (a path or open file) or a folder of its CSV files, and the export date.
+
+    Set the limits, which apply to each file, for exports from other people.
+    """
+    if isinstance(path, Path) and path.is_dir():
         missing = [n for n in FILES.values() if not (path / n).is_file()]
         read = lambda name: (path / name).read_text(encoding="utf-8-sig")  # noqa: E731
     else:
         archive = zipfile.ZipFile(path)
         missing = [n for n in FILES.values() if n not in archive.namelist()]
-        read = lambda name: archive.read(name).decode("utf-8-sig")  # noqa: E731
+        read = lambda name: read_member(archive, name, max_bytes)  # noqa: E731
     if missing:
-        raise SystemExit(f"{path} lacks {', '.join(missing)}. Export all three column groups from DIME.")
-    tables = {key: read_table(read(name)) for key, name in FILES.items()}
+        raise ExportError(f"The export lacks {', '.join(missing)}. Export all three column groups from DIME.")
+    tables = {key: read_table(read(name), max_rows) for key, name in FILES.items()}
     lacking = [
         f"{FILES[key]} lacks the column(s) {', '.join(absent)}"
         for key, (_, _, columns) in tables.items()
         if (absent := [c for c in COLUMNS[key] if c not in columns])
     ]
     if lacking:
-        raise SystemExit(f"{path}: {'; '.join(lacking)}. Nothing was written.")
+        raise ExportError(f"{'; '.join(lacking)}. Nothing was changed.")
     return {key: rows for key, (rows, _, _) in tables.items()} | {"exported": tables["main"][1]}
 
 
@@ -166,15 +190,17 @@ def crowded(pins: dict[str, tuple[float, float]], contract_ids: dict[str, set]) 
     cell = lambda pin: (math.floor(pin[0] * 1000), math.floor(pin[1] * 1000))  # noqa: E731 - about 110 m
     for code, pin in pins.items():
         cells[cell(pin)].append(code)
+    if max(map(len, cells.values()), default=0) > MAX_PINS_PER_CELL:
+        raise ExportError(f"More than {MAX_PINS_PER_CELL} projects are in one spot, so the pins cannot be right.")
     found = set()
     for code, pin in pins.items():
         row, column = cell(pin)
-        neighbours = sum(
-            distance_m(pin, pins[other]) <= CROWD_RADIUS_M and not contract_ids[code] & contract_ids[other]
-            for r in (row - 1, row, row + 1) for c in (column - 1, column, column + 1)
+        neighbours = (
+            other for r in (row - 1, row, row + 1) for c in (column - 1, column, column + 1)
             for other in cells.get((r, c), ()) if other != code
+            and not contract_ids[code] & contract_ids[other] and distance_m(pin, pins[other]) <= CROWD_RADIUS_M
         )
-        if neighbours >= CROWD_NEIGHBOURS:
+        if len(list(islice(neighbours, CROWD_NEIGHBOURS))) == CROWD_NEIGHBOURS:
             found.add(code)
     return found
 
@@ -186,6 +212,18 @@ def read_wrong_pins(path: Path) -> set[str]:
 
 def clean(value: str | None) -> str:
     return " ".join((value or "").split())
+
+
+def check_ids(incoming: list[dict], current: list[dict]) -> None:
+    """Refuse IDs that would make a lookup, which accepts either kind in any case, mean two things."""
+    codes = {}
+    for p in [*current, *incoming]:
+        code = p["contract_id"]
+        if codes.setdefault(code.upper(), code) != code:
+            raise ExportError(f"Project codes that differ only in upper and lower case: {code}")
+    for p in [*current, *incoming]:
+        if (p["source_contract_id"] or "").upper() in codes:
+            raise ExportError(f"Used as both a project code and a contract ID: {p['source_contract_id']}")
 
 
 def compare(current: list[dict], incoming: list[dict]) -> dict:
@@ -253,8 +291,11 @@ def report_changes(output: Path, projects: list[dict]) -> None:
 
 
 def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str,
-            retrieved: date | None, wrong_pins: set[str] = frozenset()):
-    """Seed projects, a Counter of skip reasons and a Counter of location notes."""
+            retrieved: date | None, wrong_pins: set[str] = frozenset(), known: list[dict] = ()):
+    """Seed projects, a Counter of skip reasons and a Counter of location notes.
+
+    `known` holds projects from elsewhere. Those that the export lacks count as neighbours of its pins.
+    """
     contracts = {clean(r.get("Contract ID")): r for r in tables["contracts"]}
     offices = {clean(r.get("Contract ID")): clean(r.get("Implementing Office")) for r in tables["contracts"]}
     points, agencies, bad_points = defaultdict(list), defaultdict(set), Counter()
@@ -283,11 +324,16 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
 
     codes = {clean(r.get("Project Code")).upper() for r in tables["main"]}
     if both := sorted({c for ids in contract_ids.values() for c in ids if c.upper() in codes}):
-        raise SystemExit(f"Used as both a project code and a contract ID: {', '.join(both[:5])}")
+        raise ExportError(f"Used as both a project code and a contract ID: {', '.join(both[:5])}")
 
     centres = {code: (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
                for code, pts in points.items()}
-    in_crowd = crowded(centres, contract_ids)
+    others = {p["contract_id"]: p for p in known if p["contract_id"].upper() not in codes
+              and p["latitude"] is not None and p["location_note"] != "from_title"}
+    in_crowd = crowded(
+        centres | {code: (p["latitude"], p["longitude"]) for code, p in others.items()},
+        contract_ids | {code: {p["source_contract_id"]} - {None} for code, p in others.items()},
+    )
 
     projects, skipped, notes, seen = [], Counter(), Counter(), set()
     for row in tables["main"]:
@@ -369,11 +415,14 @@ def main(argv: list[str] | None = None) -> int:
     if "{contract_id}" not in args.source_url:
         parser.error("--source-url must contain {contract_id}")
 
-    tables = read_export(args.export)
-    projects, skipped, notes = convert(
-        tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
-        retrieved=args.retrieved or tables["exported"], wrong_pins=read_wrong_pins(args.wrong_pins),
-    )
+    try:
+        tables = read_export(args.export)
+        projects, skipped, notes = convert(
+            tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
+            retrieved=args.retrieved or tables["exported"], wrong_pins=read_wrong_pins(args.wrong_pins),
+        )
+    except ExportError as error:
+        raise SystemExit(f"{args.export}: {error}")
     if projects:
         if not (args.retrieved or tables["exported"]):
             print("No export date found; pass --retrieved YYYY-MM-DD so pages can show it.", file=sys.stderr)

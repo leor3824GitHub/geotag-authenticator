@@ -99,7 +99,7 @@ docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api
 
 ## Sign-in (optional)
 
-Checking and taking photos never needs an account. Sign-in is for people who will upload or review project data, a feature that is [planned](dime_upload_plan.md) but not built yet. It is off until you set it up:
+Checking and taking photos never needs an account. Sign-in is for people who will upload or review project data, a feature that has an API but [no pages yet](dime_upload_plan.md). It is off until you set it up:
 
 1. Register an OAuth app with [GitHub](https://github.com/settings/developers), [Google](https://console.cloud.google.com/auth/clients) or both. For local use, the callback URLs are `http://localhost:8000/auth/github/callback` and `http://localhost:8000/auth/google/callback`.
 2. Add the credentials to a file named `.env` in this folder. Git ignores it. Never commit it.
