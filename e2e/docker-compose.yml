@@ -1,0 +1,7 @@
+# Used with ../docker-compose.yml and the project name geotag-e2e, so the tests get their own database.
+services:
+  api:
+    environment:
+      PUBLIC_BASE_URL: http://localhost:8031
+    ports: !override
+      - "127.0.0.1:8031:8000"

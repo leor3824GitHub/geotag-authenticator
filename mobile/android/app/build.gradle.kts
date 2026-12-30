@@ -30,6 +30,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // The UI tests in e2e/ install their own copy, beside the real app and its photos.
+            applicationIdSuffix = findProperty("appIdSuffix") as String?
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

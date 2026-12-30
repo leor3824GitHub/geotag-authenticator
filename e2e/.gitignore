@@ -1,0 +1,4 @@
+node_modules/
+# Photos, codes, the test app, and screenshots, which can show a phone's screen.
+.data/
+test-results/

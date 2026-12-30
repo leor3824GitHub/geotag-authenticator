@@ -58,6 +58,10 @@ If `flutter` is not on the PATH, the SDK folder is `flutter.sdk` in `mobile/andr
 
 For camera, location, key storage or upload changes, also run `flutter test integration_test`. It needs a device or emulator and the running backend.
 
-## 4. Report
+## 4. UI tests
+
+After changing a screen, run `npm run test:web` from `e2e/`. With a phone connected, and after telling the user, also run `npm run build:android` and `npm run test:android`; they change the phone's location while they run. See `e2e/README.md`.
+
+## 5. Report
 
 Give the actual pass and fail counts, and say what you did not check. Do not run `docker compose down -v` without asking: it deletes the local database.
