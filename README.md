@@ -46,6 +46,12 @@ The web verifier with the synthetic seed projects (no real project data):
 | --- | --- |
 | ![Project search on a map of the Philippines](docs/screenshots/web-projects.png) | ![A synthetic project with its pin and project area](docs/screenshots/web-project.png) |
 
+The Android capture app, at a simulated location:
+
+| Projects nearby | Project card | Dark mode |
+| --- | --- | --- |
+| ![A map and list of nearby synthetic projects](docs/screenshots/app-nearby.png) | ![A synthetic project's record, with a Take photo button](docs/screenshots/app-project.png) | ![The same map and list in dark colors](docs/screenshots/app-dark.png) |
+
 ## License
 
 Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms: project records imported from Project DIME, Department of Budget and Management. Map data © OpenStreetMap contributors.
