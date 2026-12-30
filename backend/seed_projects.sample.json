@@ -111,8 +111,8 @@
     "contract_id": "SAMPLE-0013",
     "name": "Synthetic sample: seawall, Cebu area",
     "agency": "Sample District Engineering Office",
-    "latitude": 10.35,
-    "longitude": 123.92,
+    "latitude": 10.333,
+    "longitude": 123.968,
     "geofence_m": 250,
     "source_url": "https://example.org/projects/SAMPLE-0013"
   },
