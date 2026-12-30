@@ -32,10 +32,10 @@ The app is built with Flutter, Android first, with iOS to follow.
 
 - With no connection, set `nonce` to null and tell the user that the capture is lower trust and will not count toward public status.
 - Never add a nonce to a capture that is already signed.
-- If the server refuses an online capture with `nonce_invalid`, sign it again with a null nonce and send it as offline. This is safe only because the server looks for an identical capture before it checks the nonce; keep that order in `submit_capture`.
+- If the server refuses an online capture with `nonce_invalid`, sign it again with a null nonce and send it as offline. This is safe only because the server looks for an identical capture before it refuses the nonce; keep that order in `submit_capture`.
 - Resend an identical submission after a timeout. The server returns the original receipt with status 200.
 - Retry network errors, 5xx, 429 and any response not in the API's error format (it may come from a proxy). A 4xx refusal in the API's format is final: show it to the user.
-- Keep queued photos in private app storage, and delete them once the receipt is saved.
+- Keep queued photos in private app storage, and delete them once the receipt is saved. At startup, delete camera photos that were never signed (`camera_cache.dart`).
 
 ## Tests
 
