@@ -249,7 +249,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
                 # Before looking for the capture: the other way round, one stored in between would seem refused.
                 codes = store.find_project_codes(conn, parsed.contract_id) if parsed.contract_id else []
                 usable = any(store.is_nonce_usable(conn, parsed, code) for code in codes or [None])
-            if existing := store.get_capture_by_manifest(conn, manifest_sha256):
+            if existing := store.get_capture_by_manifest(conn, manifest_sha256, settings.consensus_tz):
                 response.status_code = 200
                 return receipt(existing)
             if parsed.contract_id:
@@ -265,7 +265,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         # Any error below rolls back, so a rejected submission does not use up its nonce.
         with pool.connection() as conn:
             store.lock_captures(conn)
-            if existing := store.get_capture_by_manifest(conn, manifest_sha256):
+            if existing := store.get_capture_by_manifest(conn, manifest_sha256, settings.consensus_tz):
                 response.status_code = 200
                 return receipt(existing)
             project_code = parsed.contract_id and resolve_project(conn, parsed.contract_id)
@@ -282,12 +282,13 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
                 conn, parsed, project_code=project_code, raw=manifest, manifest_sha256=manifest_sha256,
                 signature=signature_raw, public_key=public_key_raw, attestation_status=attestation_status, phash=phash, duplicate=duplicate,
             )
-            return receipt(store.get_capture(conn, code))
+            return receipt(store.get_capture(conn, code, settings.consensus_tz))
 
     @app.get("/v1/verify/{verification_code}")
     def verify_code(verification_code: str):
         with pool.connection() as conn:
-            capture = "\0" not in verification_code and store.get_capture(conn, verification_code.strip().upper())
+            capture = "\0" not in verification_code and store.get_capture(
+                conn, verification_code.strip().upper(), settings.consensus_tz)
         if not capture:
             raise api_error(404, "capture_not_found", "No capture has this verification code.")
         return receipt(capture)
@@ -299,7 +300,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             match, exact = store.match_image(conn, image_sha256, phash, settings.phash_threshold)
             status = "UNLINKED_FORENSIC" if not match else "CRYPTO_VERIFIED" if match is exact else "DERIVED_MATCH"
             later_copy = exact["verification_code"] if exact and match is not exact else None
-            capture = store.get_capture(conn, match["verification_code"]) if match else None
+            capture = store.get_capture(conn, match["verification_code"], settings.consensus_tz) if match else None
         return {
             "status": status,
             "message": IMAGE_MESSAGES["LATER_COPY" if later_copy else status],

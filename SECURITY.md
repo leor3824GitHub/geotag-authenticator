@@ -22,7 +22,7 @@ Only the latest commit on `main` is supported. There are no releases yet.
 
 - **Forged or replayed captures**: getting a capture accepted with a reused, expired or other-device nonce; a signature that verifies over content other than what was received; an image whose recorded hash does not match the photo.
 - **Status manipulation**: making a project reach `CORROBORATED` or `DISCREPANCY_FLAGGED`, or a photo reach `CRYPTO_VERIFIED` or `DERIVED_MATCH`, without meeting the rules in the README and `CLAUDE.md`. That includes counting one device as several, or getting mock-location, offline, duplicate or dev-attestation captures counted.
-- **Contributor privacy (RA 10173)**: any public endpoint, page or log that reveals a device's public key, its `device_id_hash`, a raw manifest, or a contributor's precise location or identity.
+- **Contributor privacy (RA 10173)**: any public endpoint, page or log that reveals a device's public key, its `device_id_hash` or `phone_id_hash`, a raw manifest, or a contributor's precise location or identity.
 - **Mobile app**: ways to import gallery photos, hide mock location, or extract or misuse the device signing key.
 - **Classic web issues** in the API or verifier page: injection, XSS, path traversal, request smuggling, unsafe image decoding.
 
@@ -36,6 +36,7 @@ These are documented gaps, not secrets. Reports that only restate them are not n
 - Rate limits are per network address and counted in memory. They slow down one source, not a distributed attack, and people behind one mobile network's address share a limit. Behind a reverse proxy, `FORWARDED_ALLOW_IPS` must name the proxy.
 - Offline captures carry only the device's claimed capture time, and are labelled as lower trust for that reason.
 - Perceptual hashing is weak against heavy cropping and perspective distortion, so printed or scanned copies may come back `UNLINKED_FORENSIC`.
+- A factory reset, or another user on the same phone, gives a phone a new ID, so it can count again.
 - GPS can be spoofed on rooted devices in ways the app cannot see. This is why consensus needs several devices across several days.
 
 ## Testing rules

@@ -544,7 +544,9 @@ const FIL = {
   "Source: {source}, copied on {date}. This copy may be out of date.": "Source: {source}, kinopya noong {date}. Puwedeng luma na ang kopyang ito.",
   "Source: {source}": "Source: {source}",
   "Project record": "Record ng project",
-  "Photo location": "Location ng photo",
+  "The photo was taken somewhere in this area": "Kinunan ang photo sa loob ng area na ito",
+  "Near {position}, rounded to about 1 km": "Malapit sa {position}, ni-round sa mga 1 km",
+  "The exact place and time are not shown, to protect the person who took the photo.": "Hindi ipinapakita ang eksaktong lugar at oras, para maprotektahan ang kumuha ng photo.",
   "The phone and app passed an integrity check.": "Pumasa sa integrity check ang phone at app.",
   "Test capture. The phone and app were not really checked.": "Pang-test lang ang capture na ito. Hindi talaga na-check ang phone at app.",
   "The phone and app were not checked, so the photo and its location could have been faked.": "Hindi na-check ang phone at app, kaya posibleng hindi totoo ang photo at ang location nito.",
@@ -1006,16 +1008,14 @@ function drawProject(p) {
 function drawMap(capture) {
   if (!clearMap(Boolean(capture))) return;
   const photo = [capture.latitude, capture.longitude];
-  L.circle(photo, { radius: capture.accuracy_m, className: "photo-area", weight: 1, fillOpacity: .15 }).addTo(layers);
+  // The server rounds the position to 0.01 degrees, so the photo is within about 800 m of it.
+  L.circle(photo, { radius: 800, className: "photo-area", weight: 1, fillOpacity: .15 }).addTo(layers);
+  L.tooltip({ permanent: true, direction: "bottom" }).setLatLng([photo[0] - 0.0072, photo[1]])
+    .setContent(document.createTextNode(t("The photo was taken somewhere in this area"))).addTo(layers);
   if (capture.claimed_latitude !== null) {
     const record = [capture.claimed_latitude, capture.claimed_longitude];
-    const photoIsNorth = photo[0] > record[0];
     L.circle(record, { radius: capture.geofence_m, className: "record-area", weight: 2, fillOpacity: .1 }).addTo(layers);
-    L.polyline([record, photo], { className: "between", weight: 2, dashArray: "6 6" }).addTo(layers);
-    pin(record, "record", t("Project record"), photoIsNorth ? "bottom" : "top");
-    pin(photo, "photo", t("Photo location"), photoIsNorth ? "top" : "bottom");
-  } else {
-    pin(photo, "photo", t("Photo location"), "bottom");
+    pin(record, "record", t("Project record"), "top");
   }
   fitMap(18);
 }
@@ -1079,9 +1079,10 @@ function details(capture, project) {
   const fact = (name, value, key) =>
     value && facts.append(el("dt", { className: key ? `key ${key}` : "" , textContent: name }), el("dd", {}, value));
   fact(t("Code"), el("a", { href: `/v/${encodeURIComponent(capture.verification_code)}`, textContent: capture.verification_code }));
-  fact(t("Taken"), time(capture.captured_at));
-  fact(t("Received"), time(capture.received_at));
-  fact(t("Photo"), position(capture.latitude, capture.longitude), "photo");
+  fact(t("Taken"), day(capture.captured_on));
+  fact(t("Received"), day(capture.received_on));
+  fact(t("Photo"), t("Near {position}, rounded to about 1 km",
+    { position: `${capture.latitude.toFixed(2)}, ${capture.longitude.toFixed(2)}` }), "photo");
   if (capture.claimed_latitude !== null) fact(t("Record"), position(capture.claimed_latitude, capture.claimed_longitude), "record");
   if (capture.report) fact(t("Report"), t("{report} (one contributor's view)", { report: t(REPORTS[capture.report]) }));
 
@@ -1093,7 +1094,7 @@ function details(capture, project) {
   if (cautions.length) parts.push(el("ul", { className: "checks cautions" }, ...cautions));
   parts.push(...siteLine(capture));
   if (passed.length) parts.push(el("ul", { className: "checks" }, ...passed));
-  parts.push(facts);
+  parts.push(facts, el("p", { className: "note", textContent: t("The exact place and time are not shown, to protect the person who took the photo.") }));
   if (capture.contract_id) {
     parts.push(el("section", { className: "block source" },
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),

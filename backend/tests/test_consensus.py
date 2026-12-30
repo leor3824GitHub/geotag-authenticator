@@ -106,7 +106,7 @@ def test_geofence_boundary_includes_accuracy(submit):
     # Geofence 100 m + accuracy 10 m. One degree of latitude here is about 110,650 m.
     inside = submit(lat_e7=145_000_000 + 9_850).json()["capture"]
     outside = submit(lat_e7=145_000_000 + 10_050).json()["capture"]
-    assert 100 < inside["distance_m"] < 110 < outside["distance_m"] < 112
+    assert inside["distance_m"] == outside["distance_m"] == 110  # 109.0 and 111.2 m, rounded for the public
     assert (inside["within_geofence"], outside["within_geofence"]) == (True, False)
 
 
@@ -123,6 +123,22 @@ def test_discrepancy_needs_two_devices(submit, consensus):
     assert consensus() is None
     submit(report="substandard")
     assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_one_phone_with_a_new_key_is_still_one_phone(submit, consensus):
+    phone = Device().phone_id_hash  # clearing the app's data makes a new key, but not a new phone
+    submit(report="no_project", phone_id_hash=phone)
+    submit(report="no_project", phone_id_hash=phone)
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+@pytest.mark.parametrize("missing", [None, ...], ids=["null", "older app"])
+def test_a_capture_without_a_phone_id_is_stored_but_does_not_count(submit, consensus, missing):
+    for _ in range(2):
+        assert submit(report="no_project", phone_id_hash=missing).status_code == 201
+    assert consensus() is None
 
 
 def test_offline_reports_do_not_flag_discrepancy(submit, consensus):

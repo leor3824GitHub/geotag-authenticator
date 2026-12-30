@@ -19,14 +19,19 @@ HERE = Path(__file__).parent
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no look-alikes such as 0/O and 1/I/L
 SETUP_LOCK, CAPTURE_LOCK = 7401, 7402
 
+# Public, so it must not help anyone find the contributor: only days, a position to about 1 km, and a distance to
+# 10 m. The geofence test uses the exact values.
 CAPTURE_SELECT = """
-    SELECT c.verification_code, c.contract_id, p.source_contract_id, c.capture_mode, c.captured_at, c.received_at,
-           ST_Y(c.location::geometry) AS latitude, ST_X(c.location::geometry) AS longitude,
-           c.accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
+    SELECT c.verification_code, c.contract_id, p.source_contract_id, c.capture_mode,
+           (c.captured_at AT TIME ZONE %(tz)s)::date AS captured_on,
+           (c.received_at AT TIME ZONE %(tz)s)::date AS received_on,
+           round(ST_Y(c.location::geometry)::numeric, 2)::float8 AS latitude,
+           round(ST_X(c.location::geometry)::numeric, 2)::float8 AS longitude,
+           ceil(c.accuracy_m) AS accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
            d.verification_code AS duplicate_of, c.duplicate_hamming,
            p.name AS project_name, p.withdrawn_at IS NOT NULL AS project_withdrawn, p.source_url, p.source_name, p.source_retrieved,
            ST_Y(p.location::geometry) AS claimed_latitude, ST_X(p.location::geometry) AS claimed_longitude,
-           p.geofence_m, ST_Distance(c.location, p.location) AS distance_m,
+           p.geofence_m, round(ST_Distance(c.location, p.location) / 10) * 10 AS distance_m,
            ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
     FROM captures c
     LEFT JOIN projects p USING (contract_id)
@@ -298,19 +303,20 @@ def get_consensus(conn: Connection, contract_id: str, tz: str) -> dict:
     row = conn.execute(
         """
         WITH eligible AS (
-            SELECT c.report, c.device_id_hash, (c.received_at AT TIME ZONE %(tz)s)::date AS day
+            SELECT c.report, c.phone_id_hash, (c.received_at AT TIME ZONE %(tz)s)::date AS day
             FROM captures c JOIN projects p USING (contract_id)
             WHERE c.contract_id = %(contract_id)s
               AND c.capture_mode = 'ONLINE'
               AND c.attestation_status = 'PASS'
               AND NOT c.is_mock_location
+              AND c.phone_id_hash IS NOT NULL
               AND c.duplicate_of IS NULL
               AND c.phash IS NOT NULL  -- too little detail to tell whether it is a duplicate
               AND ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m)
         )
-        SELECT count(DISTINCT device_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
+        SELECT count(DISTINCT phone_id_hash) FILTER (WHERE report = 'matches_claim') >= 3
                AND count(DISTINCT day) FILTER (WHERE report = 'matches_claim') >= 2 AS corroborated,
-               count(DISTINCT device_id_hash)
+               count(DISTINCT phone_id_hash)
                    FILTER (WHERE report IN ('no_project', 'substandard')) >= 2 AS discrepancy_flagged
         FROM eligible
         """,
@@ -400,8 +406,8 @@ def match_image(conn: Connection, image_sha256: str, phash: str | None, threshol
     return similar or exact, exact
 
 
-def get_capture(conn: Connection, code: str) -> dict | None:
-    return conn.execute(CAPTURE_SELECT + " WHERE c.verification_code = %s", (code,)).fetchone()
+def get_capture(conn: Connection, code: str, tz: str) -> dict | None:
+    return conn.execute(CAPTURE_SELECT + " WHERE c.verification_code = %(code)s", {"code": code, "tz": tz}).fetchone()
 
 
 def list_captures(conn: Connection, contract_id: str, tz: str, limit: int, offset: int) -> dict:
@@ -422,8 +428,10 @@ def list_captures(conn: Connection, contract_id: str, tz: str, limit: int, offse
     return {"total": total, "captures": captures}
 
 
-def get_capture_by_manifest(conn: Connection, manifest_sha256: str) -> dict | None:
-    return conn.execute(CAPTURE_SELECT + " WHERE c.manifest_sha256 = %s", (manifest_sha256,)).fetchone()
+def get_capture_by_manifest(conn: Connection, manifest_sha256: str, tz: str) -> dict | None:
+    return conn.execute(
+        CAPTURE_SELECT + " WHERE c.manifest_sha256 = %(sha256)s", {"sha256": manifest_sha256, "tz": tz}
+    ).fetchone()
 
 
 def insert_capture(
@@ -433,6 +441,7 @@ def insert_capture(
     params = {
         "contract_id": project_code,  # the signed manifest may hold the contract ID instead
         "device_id_hash": manifest.device_id_hash,
+        "phone_id_hash": manifest.phone_id_hash,
         "capture_mode": "ONLINE" if manifest.nonce else "OFFLINE",
         "captured_at": manifest.captured_time,
         "lat": manifest.lat_e7 / 1e7,
@@ -455,11 +464,11 @@ def insert_capture(
         row = conn.execute(
             """
             INSERT INTO captures (
-                verification_code, contract_id, device_id_hash, capture_mode, captured_at, location,
+                verification_code, contract_id, device_id_hash, phone_id_hash, capture_mode, captured_at, location,
                 accuracy_m, is_mock_location, report, attestation_status, image_sha256, phash,
                 duplicate_of, duplicate_hamming, manifest, manifest_sha256, signature, public_key)
             VALUES (
-                %(code)s, %(contract_id)s, %(device_id_hash)s, %(capture_mode)s, %(captured_at)s,
+                %(code)s, %(contract_id)s, %(device_id_hash)s, %(phone_id_hash)s, %(capture_mode)s, %(captured_at)s,
                 ST_Point(%(lon)s, %(lat)s, 4326)::geography,
                 %(accuracy_m)s, %(is_mock_location)s, %(report)s, %(attestation_status)s, %(image_sha256)s,
                 %(phash)s::text::bit(64), %(duplicate_of)s, %(duplicate_hamming)s, %(manifest)s,

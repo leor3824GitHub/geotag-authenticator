@@ -11,6 +11,10 @@ abstract interface class DeviceTrust {
   /// The device's public key, DER SubjectPublicKeyInfo.
   Future<Uint8List> publicKey();
 
+  /// A hash that stays the same when the app is installed again, so that one phone counts once. Null when the
+  /// phone gives no ID: its captures are kept, but never count toward a public status.
+  Future<String?> phoneIdHash();
+
   /// ECDSA P-256 / SHA-256 signature, DER.
   Future<Uint8List> sign(String message);
 
@@ -40,6 +44,9 @@ class NativeDeviceTrust implements DeviceTrust {
     }
     return key['der']! as Uint8List;
   }
+
+  @override
+  Future<String?> phoneIdHash() => _channel.invokeMethod<String>('phoneIdHash');
 
   @override
   Future<Uint8List> sign(String message) async =>

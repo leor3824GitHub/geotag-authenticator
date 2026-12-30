@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS captures (
     verification_code   text NOT NULL UNIQUE,
     contract_id         text REFERENCES projects,
     device_id_hash      text NOT NULL,
+    phone_id_hash       text,  -- NULL when the phone gave none; such captures never count toward a status
     capture_mode        text NOT NULL CHECK (capture_mode IN ('ONLINE', 'OFFLINE')),
     captured_at         timestamptz NOT NULL,
     received_at         timestamptz NOT NULL DEFAULT now(),
@@ -87,6 +88,7 @@ CREATE TABLE IF NOT EXISTS captures (
     signature           bytea NOT NULL,
     public_key          bytea NOT NULL
 );
+ALTER TABLE captures ADD COLUMN IF NOT EXISTS phone_id_hash text;
 CREATE INDEX IF NOT EXISTS captures_contract_id ON captures (contract_id);
 CREATE INDEX IF NOT EXISTS captures_image_sha256 ON captures (image_sha256);
 

@@ -39,10 +39,15 @@ class CaptureDetails {
   final Report? report;
 
   /// Field formats are defined by backend/manifest.py.
-  Map<String, Object?> toManifest({required String deviceIdHash, required String imageSha256}) => {
+  Map<String, Object?> toManifest({
+    required String deviceIdHash,
+    required String? phoneIdHash,
+    required String imageSha256,
+  }) => {
     'version': 1,
     'contract_id': contractId,
     'device_id_hash': deviceIdHash,
+    'phone_id_hash': phoneIdHash,
     'nonce': nonce,
     'captured_at': '${capturedAt.toUtc().toIso8601String().substring(0, 19)}Z',
     'lat_e7': (latitude * 1e7).round(),

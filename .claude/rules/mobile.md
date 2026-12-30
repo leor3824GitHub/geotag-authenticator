@@ -17,6 +17,7 @@ The app is built with Flutter, Android first, with iOS to follow.
 
 - Generate an ECDSA P-256 key in hardware-backed storage and mark it non-exportable. Never put a private key in app files, preferences or logs.
 - `device_id_hash` is the lowercase hex SHA-256 of the public key in DER SubjectPublicKeyInfo form (uncompressed point).
+- `phone_id_hash` is made in `PhoneId.kt`. Never send, store or log the raw `ANDROID_ID`.
 - Build the canonical manifest string once. Sign, store and send that same string.
 - Test the canonical JSON code against `backend/tests/manifest_v1.json`.
 - Hash the final image file, and upload that file unchanged. Any later resize, rotation or metadata edit breaks the match.

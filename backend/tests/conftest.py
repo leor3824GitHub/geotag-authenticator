@@ -40,6 +40,7 @@ class Device:
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.public_key = public_key_bytes(self.key.public_key())
         self.id_hash = hashlib.sha256(self.public_key).hexdigest()
+        self.phone_id_hash = uuid.uuid4().hex * 2
 
     def sign(self, raw: str) -> str:
         return base64.b64encode(self.key.sign(raw.encode(), ec.ECDSA(hashes.SHA256()))).decode()
@@ -119,6 +120,7 @@ def submit(client):
             "version": 1,
             "contract_id": "SAMPLE-0001",
             "device_id_hash": device.id_hash,
+            "phone_id_hash": device.phone_id_hash,
             "nonce": None,
             "captured_at": utc(datetime.now(timezone.utc)),
             "lat_e7": 145_000_000,
@@ -133,6 +135,7 @@ def submit(client):
             data["nonce"] = client.post(
                 "/v1/captures/challenge", json={"device_id_hash": device.id_hash}
             ).json()["nonce"]
+        data = {k: v for k, v in data.items() if v is not ...}  # `...` leaves a field out
         raw = raw(data) if raw else canonical_json(data)
         form = {
             "manifest": raw,

@@ -40,6 +40,17 @@ def test_public_record_hides_device(submit):
     assert device.id_hash not in submit(device).text
 
 
+def test_public_record_shows_only_a_rough_place_and_the_day(client, submit, db):
+    code = submit(lat_e7=145_012_345, lon_e7=1_208_049_999, accuracy_mm=8_400).json()["verification_code"]
+    db.execute("UPDATE captures SET captured_at = '2026-01-05 16:30+00', received_at = '2026-01-06 15:59+00'")
+    response = client.get(f"/v1/verify/{code}")
+    capture = response.json()["capture"]
+    assert (capture["latitude"], capture["longitude"], capture["accuracy_m"]) == (14.5, 120.8, 9)
+    assert (capture["captured_on"], capture["received_on"]) == ("2026-01-06", "2026-01-06")  # in Manila
+    assert capture["distance_m"] % 10 == 0
+    assert not any(exact in response.text for exact in ("14.5012", "120.8049", "16:30", "15:59"))
+
+
 def test_unknown_code_and_project(client, submit):
     assert_error(client.get("/v1/verify/VT-0000-00"), 404, "capture_not_found")
     assert_error(client.get("/v1/projects/NOPE"), 404, "project_not_found")

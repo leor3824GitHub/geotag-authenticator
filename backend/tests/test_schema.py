@@ -30,6 +30,12 @@ def test_an_older_database_gains_the_withdrawn_column(scratch):
     assert scratch.execute("SELECT contract_id, name FROM projects WHERE withdrawn_at IS NULL ORDER BY 1").fetchall() == before
 
 
+def test_an_older_database_gains_the_phone_column_and_keeps_its_captures(submit, scratch):
+    scratch.execute("ALTER TABLE captures DROP COLUMN phone_id_hash")
+    store.set_up(scratch, TEST_SEED)
+    assert scratch.execute("SELECT count(phone_id_hash) FROM captures").fetchone() == (0,)
+
+
 def project_name(db):
     return db.execute("SELECT name FROM projects WHERE contract_id = 'SAMPLE-0001'").fetchone()[0]
 

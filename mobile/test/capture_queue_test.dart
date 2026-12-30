@@ -15,6 +15,8 @@ class FakeTrust implements DeviceTrust {
   @override
   Future<Uint8List> publicKey() async => Uint8List.fromList([1, 2, 3]);
   @override
+  Future<String?> phoneIdHash() async => 'ab' * 32;
+  @override
   Future<Uint8List> sign(String message) async => Uint8List.fromList(utf8.encode('signed:$message'));
   @override
   Future<String?> attest(String manifestSha256) async => null;

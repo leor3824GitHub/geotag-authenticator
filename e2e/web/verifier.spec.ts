@@ -67,6 +67,14 @@ test('a code opens its capture, an unknown one says so, and Back returns', async
   await expect(page.locator('#guide')).toBeVisible();
 });
 
+test('a capture shows only a rough place and the day', async ({ page }) => {
+  await page.goto(`/v/${codes().online}`);
+  const details = page.locator('#details');
+  await expect(details).toContainText('rounded to about 1 km');
+  await expect(details).toContainText('The exact place and time are not shown');
+  await expect(details).not.toContainText('(Manila)');
+});
+
 test('cautions are always shown', async ({ page }) => {
   const caution = page.locator('.checks li.caution');
   await page.goto(`/v/${codes().offline}`);

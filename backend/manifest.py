@@ -39,6 +39,9 @@ class Manifest(BaseModel):
     is_mock_location: bool
     image_sha256: Sha256Hex
     report: Literal["matches_claim", "no_project", "substandard"] | None
+    # Stays the same when the app is installed again, unlike the signing key. Null or missing: the phone gave
+    # none, or an older app signed this. Only attestation makes it believable.
+    phone_id_hash: Sha256Hex | None = None
 
     @property
     def captured_time(self) -> datetime:

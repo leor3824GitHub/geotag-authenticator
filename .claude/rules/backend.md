@@ -34,4 +34,4 @@ paths:
 - Consume a nonce with a single conditional `UPDATE`, never a read followed by a write.
 - Limit input size before parsing or decoding it.
 - An unknown `ATTESTATION_MODE` must stop startup. Never fall back to a weaker mode.
-- Never return `device_id_hash`, `public_key` or the raw manifest from a public endpoint. Never log request bodies.
+- Never return `device_id_hash`, `phone_id_hash`, `public_key`, the raw manifest, or a capture's exact position or time from a public endpoint. Never log request bodies.
