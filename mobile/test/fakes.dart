@@ -9,6 +9,7 @@ import 'package:geotag_capture/api.dart';
 import 'package:geotag_capture/capture_queue.dart';
 import 'package:geotag_capture/location.dart';
 import 'package:geotag_capture/main.dart';
+import 'package:geotag_capture/photo_export.dart';
 import 'package:geotag_capture/saved_projects.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -79,7 +80,7 @@ class FakeServer {
     final trust = FakeTrust();
     queue = CaptureQueue(Directory('unused'), api, trust);
     await tester.pumpWidget(
-      CaptureApp(api: api, queue: queue, trust: trust, saved: saved, location: location, tiles: BlankTiles()),
+      CaptureApp(api: api, queue: queue, trust: trust, saved: saved, location: location, export: FakeExport(), tiles: BlankTiles()),
     );
     await settle(tester);
   }
@@ -105,6 +106,32 @@ class FakeLocation implements LocationSource {
     if (!ask && !allowed) return null;
     if (problem case final problem?) throw problem;
     return here;
+  }
+}
+
+/// Records which photos were handed to other apps.
+class FakeExport implements PhotoExport {
+  final shared = <(File, String, String)>[];
+  final saved = <(File, String)>[];
+  bool read = false;
+  bool changesMind = false;
+  bool fails = false;
+
+  @override
+  Future<bool> get noticeRead async => read;
+  @override
+  Future<void> rememberNotice() async => read = true;
+  @override
+  Future<void> share(File photo, {required String name, required String text}) async {
+    if (fails) throw const FileSystemException('full');
+    shared.add((photo, name, text));
+  }
+
+  @override
+  Future<bool> save(File photo, {required String name}) async {
+    if (fails) throw const FileSystemException('full');
+    if (!changesMind) saved.add((photo, name));
+    return !changesMind;
   }
 }
 

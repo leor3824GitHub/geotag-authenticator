@@ -31,7 +31,8 @@ Assume an attacker who controls their phone, app and every request, and gains if
 
 **The mobile app**
 - Can a photo from the gallery, a file picker or another app's share sheet be signed?
-- Do unsent or discarded photos remain on the phone, or reach backups or device transfers?
+- Do discarded or deleted photos remain on the phone, or do any photos reach backups or device transfers?
+- Can a photo be shared before the server has it, or with hidden details such as its exact time?
 - Can a release build use plain HTTP, or sign with a key held in software?
 
 **Attacking the service**

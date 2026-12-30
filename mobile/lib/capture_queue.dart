@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'device_trust.dart';
 import 'manifest.dart';
+import 'photo_file.dart';
 
 enum CaptureState { waiting, sent, rejected }
 
@@ -64,7 +65,7 @@ class QueuedCapture {
   };
 }
 
-/// Signed captures, saved in private app storage until the server has them.
+/// Signed captures and their photos, saved in private app storage until the person deletes them.
 class CaptureQueue extends ChangeNotifier {
   CaptureQueue(this._directory, this._api, this._trust);
 
@@ -99,11 +100,12 @@ class CaptureQueue extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sign a photo and save it. Call [sendWaiting] to upload it.
+  /// Remove a photo's hidden details, sign it and save it. Call [sendWaiting] to upload it.
+  /// Throws a [FormatException] when the photo cannot be read, because it must never be signed uncleaned.
   Future<QueuedCapture> add(File photo, CaptureDetails details) async {
     final id = '${DateTime.now().millisecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
     final capture = QueuedCapture(id: id, manifest: '', signature: '', publicKey: '');
-    final bytes = await photo.readAsBytes();
+    final bytes = cleanJpeg(await photo.readAsBytes());
     await _sign(
       capture,
       details.toManifest(
@@ -137,6 +139,26 @@ class CaptureQueue extends ChangeNotifier {
     await _deletePhoto(capture);
     _captures.remove(capture);
     notifyListeners();
+  }
+
+  /// Whether the photo can be shared: only once the server has it, or someone else could sign a copy first.
+  bool hasSentPhoto(QueuedCapture capture) => capture.state == CaptureState.sent && photoOf(capture).existsSync();
+
+  /// Delete the photo of a sent capture, and keep its code.
+  Future<void> deletePhoto(QueuedCapture capture) async {
+    if (capture.state != CaptureState.sent) throw StateError('This capture has not been sent.');
+    await _deletePhoto(capture);
+    notifyListeners();
+  }
+
+  Future<void> deleteSentPhotos() async {
+    try {
+      for (final capture in captures.where(hasSentPhoto)) {
+        await _deletePhoto(capture);
+      }
+    } finally {
+      notifyListeners();
+    }
   }
 
   bool isSigning(QueuedCapture capture) => _signing.contains(capture.id);
@@ -208,7 +230,7 @@ class CaptureQueue extends ChangeNotifier {
         ..errorCode = e.code;
     }
     await _save(capture);
-    if (capture.state == CaptureState.sent) await _deletePhoto(capture);
+    if (capture.state == CaptureState.sent) await _deleteUnlessClean(capture);
     notifyListeners();
   }
 
@@ -239,6 +261,17 @@ class CaptureQueue extends ChangeNotifier {
     final temporary = File('${_recordOf(capture).path}.tmp');
     await temporary.writeAsString(jsonEncode(capture.toJson()), flush: true);
     await temporary.rename(_recordOf(capture).path);
+  }
+
+  /// A photo signed by a version that did not clean it yet must not become shareable.
+  Future<void> _deleteUnlessClean(QueuedCapture capture) async {
+    try {
+      final bytes = await photoOf(capture).readAsBytes();
+      if (listEquals(cleanJpeg(bytes), bytes)) return;
+    } on Exception {
+      // Not a readable photo.
+    }
+    await _deletePhoto(capture);
   }
 
   Future<void> _deletePhoto(QueuedCapture capture) async {

@@ -70,6 +70,40 @@ const filipino = {
       'Hindi tinanggap ang photo na ito. Kapag inalis, tuluyan na itong mabubura.',
   'Remove': 'Alisin',
   'Show QR code': 'Ipakita ang QR code',
+  'Share photo': 'I-share ang photo',
+  'Save photo': 'I-save ang photo',
+  'Photo saved.': 'Na-save na ang photo.',
+  'Signed photo {code}. Check it at {link}': 'Signed photo {code}. I-check ito sa {link}',
+  'The photo could not be shared or saved. Check free storage and try again.':
+      'Hindi na-share o na-save ang photo. I-check kung may bakante pang storage at subukan ulit.',
+  'Before you share a photo': 'Bago ka mag-share ng photo',
+  'Look for faces, license plates and house numbers. The app does not blur them, and an edited copy '
+          'is no longer an exact match.':
+      'Tingnan kung may mukha, plaka ng sasakyan o numero ng bahay. Hindi ito bina-blur ng app, at hindi na eksaktong '
+      'tugma ang kopyang na-edit.',
+  'Anyone who gets the photo can look up the day and approximate place, and may connect them with you.':
+      'Makikita ng sinumang makakuha ng photo kung anong araw at saan, humigit-kumulang, ito kinunan, at puwede nila '
+      'itong iugnay sa iyo.',
+  'Many chat apps compress photos. To keep an exact match, save the photo and send it as a file or '
+          'document.':
+      'Maraming chat app ang nagko-compress ng photo. Para manatiling eksaktong tugma, i-save ang photo at ipadala '
+      'ito bilang file o document.',
+  'Continue': 'Magpatuloy',
+  'Sent photos stay in this app until you delete them. Removing the app deletes them too.':
+      'Mananatili sa app na ito ang mga naipadalang photo hanggang burahin mo. Mabubura rin ang mga ito kapag inalis '
+      'mo ang app.',
+  'Delete or remove': 'Burahin o alisin',
+  'Delete photo, keep code': 'Burahin ang photo, itago ang code',
+  'Delete this photo?': 'Burahin ang photo na ito?',
+  'Delete all sent photos': 'Burahin ang lahat ng naipadalang photo',
+  'Delete all sent photos?': 'Burahin ang lahat ng naipadalang photo?',
+  'The code stays here. Unless you saved or shared a copy, the photo is lost for good, because the server '
+          'does not keep photos.':
+      'Mananatili rito ang code. Kung wala kang na-save o na-share na kopya, tuluyan nang mawawala ang photo, dahil '
+      'hindi nagtatago ng photo ang server.',
+  'The photo could not be deleted. Try again.': 'Hindi nabura ang photo. Subukan ulit.',
+  'Delete': 'Burahin',
+  'The photo in this app is deleted too.': 'Mabubura rin ang photo sa app na ito.',
   'Copy link': 'Kopyahin ang link',
   'Link copied.': 'Nakopya na ang link.',
   'QR code for {code}': 'QR code para sa {code}',
@@ -183,6 +217,7 @@ const filipino = {
           'capture, which is lower trust.':
       'Pinalitan ang project matapos kunan ang photo. Kunan ulit ang photo, o ipadala ito bilang offline capture, '
       'na mas mababa ang tiwala.',
+  'The photo file is damaged. Retake the photo.': 'Sira ang file ng photo. Kunan ulit ang photo.',
   'Retake the photo if it shows faces or license plates.':
       'Kunan ulit ang photo kung may makikitang mukha o plaka ng sasakyan.',
   'What did you see? (optional)': 'Ano ang nakita mo? (optional)',

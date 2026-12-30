@@ -11,6 +11,7 @@ import 'language.dart';
 import 'location.dart';
 import 'my_photos_screen.dart';
 import 'nearby_screen.dart';
+import 'photo_export.dart';
 import 'project_choice.dart';
 import 'saved_projects.dart';
 import 'theme.dart';
@@ -24,6 +25,7 @@ class HomeScreen extends StatefulWidget {
     required this.trust,
     required this.saved,
     required this.location,
+    required this.export,
     required this.appearance,
     this.tiles,
   });
@@ -33,6 +35,7 @@ class HomeScreen extends StatefulWidget {
   final DeviceTrust trust;
   final SavedProjects saved;
   final LocationSource location;
+  final PhotoExport export;
   final Appearance appearance;
   final TileProvider? tiles;
 
@@ -134,7 +137,13 @@ class _HomeScreenState extends State<HomeScreen> {
             tiles: widget.tiles,
             onTakePhoto: _openCamera,
           ),
-          MyPhotosScreen(api: widget.api, queue: widget.queue, onSend: _send, onTakePhoto: _openCamera),
+          MyPhotosScreen(
+            api: widget.api,
+            queue: widget.queue,
+            export: widget.export,
+            onSend: _send,
+            onTakePhoto: _openCamera,
+          ),
         ],
       ),
     ),

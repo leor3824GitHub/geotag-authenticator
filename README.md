@@ -58,6 +58,7 @@ A maintainer can hide spam. The photo then leaves lists and counts, but its code
 ### Privacy
 
 - The server compares photos and then discards them. It keeps only their fingerprints, so a lookup shows a capture's details but not the photo.
+- The app removes hidden details, such as the exact time and phone model, from a photo before signing it. The photo stays in the app until you delete it, and you can share or save it. The app does not blur faces or license plates.
 - Phones are identified by a hash of their signing key. No name, account or phone number is asked for, and the phone's identifier is never shown publicly.
 - **Anyone with a capture's code can see the day it was taken and its position to about 1 km**, and how far it was from the project, to about 10 m. The server keeps the exact place and time, but never shows them. A project's public list shows its captures' codes, so do not capture a place you want to keep private.
 - So that one phone counts once, the app also sends a hash of an ID that Android gives to this app alone. It stays the same if you clear the app's data or install it again, until a factory reset. It is never shown publicly.

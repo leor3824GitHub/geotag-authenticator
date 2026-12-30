@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,15 +9,24 @@ import 'api.dart';
 import 'capture_queue.dart';
 import 'language.dart';
 import 'marks.dart';
+import 'photo_export.dart';
 import 'project_choice.dart';
 import 'theme.dart';
 
 /// The photos taken on this phone, with their codes.
 class MyPhotosScreen extends StatefulWidget {
-  const MyPhotosScreen({super.key, required this.api, required this.queue, required this.onSend, required this.onTakePhoto});
+  const MyPhotosScreen({
+    super.key,
+    required this.api,
+    required this.queue,
+    required this.export,
+    required this.onSend,
+    required this.onTakePhoto,
+  });
 
   final Api api;
   final CaptureQueue queue;
+  final PhotoExport export;
   final VoidCallback onSend;
   final VoidCallback onTakePhoto;
 
@@ -26,6 +36,7 @@ class MyPhotosScreen extends StatefulWidget {
 
 class _MyPhotosScreenState extends State<MyPhotosScreen> {
   bool _choosing = false;
+  bool _exporting = false;
 
   Future<void> _chooseProject(QueuedCapture capture) async {
     if (_choosing) return;
@@ -37,16 +48,119 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     }
   }
 
-  Future<void> _askProject(QueuedCapture capture) async {
-    void say(String message) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.t(message))));
-    }
+  void _say(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.t(message))));
+  }
 
+  Future<void> _share(QueuedCapture capture) => _give(capture, (photo, receipt, name) async {
+    await widget.export.share(
+      photo,
+      name: name,
+      text: context.t('Signed photo {code}. Check it at {link}', {'code': receipt.code, 'link': receipt.url}),
+    );
+  });
+
+  Future<void> _savePhoto(QueuedCapture capture) => _give(capture, (photo, _, name) async {
+    if (await widget.export.save(photo, name: name)) _say('Photo saved.');
+  });
+
+  /// Shows what sharing reveals the first time, then hands over the photo, named after its code.
+  Future<void> _give(QueuedCapture capture, Future<void> Function(File, Receipt, String) hand) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      if (!await widget.export.noticeRead) {
+        if (!mounted || !await _showNotice(asks: true)) return;
+        await widget.export.rememberNotice();
+      }
+      if (!mounted) return;
+      if (!widget.queue.hasSentPhoto(capture)) return _say('The photo is no longer on this phone.');
+      final receipt = capture.receipt!;
+      await hand(widget.queue.photoOf(capture), receipt, '${receipt.code}.jpg');
+    } on Exception {
+      _say('The photo could not be shared or saved. Check free storage and try again.');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  /// With [asks], true only when the person chose to continue.
+  Future<bool> _showNotice({required bool asks}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(context.t('Before you share a photo')),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconLine(
+                Icons.privacy_tip_outlined,
+                context.t(
+                  'Look for faces, license plates and house numbers. The app does not blur them, and an edited copy '
+                  'is no longer an exact match.',
+                ),
+              ),
+              const SizedBox(height: 12),
+              IconLine(
+                Icons.place_outlined,
+                context.t(
+                  'Anyone who gets the photo can look up the day and approximate place, and may connect them with you.',
+                ),
+              ),
+              const SizedBox(height: 12),
+              IconLine(
+                Icons.attach_file,
+                context.t(
+                  'Many chat apps compress photos. To keep an exact match, save the photo and send it as a file or '
+                  'document.',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            if (asks) TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t('Cancel'))),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(asks ? context.t('Continue') : context.t('Close')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  /// Asks first, because the phone may hold the only copy.
+  Future<void> _deletePhotos(String question, Future<void> Function() delete) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.t(question)),
+        content: Text(
+          context.t(
+            'The code stays here. Unless you saved or shared a copy, the photo is lost for good, because the server '
+            'does not keep photos.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.t('Delete'))),
+        ],
+      ),
+    );
+    if (!(sure ?? false)) return;
+    try {
+      await delete();
+    } on Exception {
+      _say('The photo could not be deleted. Try again.');
+    }
+  }
+
+  Future<void> _askProject(QueuedCapture capture) async {
     final List<Project> projects;
     try {
       projects = await widget.api.findProjects(capture.contractId!);
     } on Exception {
-      return say('The projects could not be loaded. Check your connection.');
+      return _say('The projects could not be loaded. Check your connection.');
     }
     // The person may have opened the camera or removed the capture meanwhile.
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true) || !widget.queue.canChooseProject(capture)) return;
@@ -60,7 +174,7 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
       await widget.queue.chooseProject(capture, chosen.code);
       widget.onSend();
     } on Exception {
-      say('The photo could not be signed and saved. Check free storage and try again.');
+      _say('The photo could not be signed and saved. Check free storage and try again.');
     }
   }
 
@@ -72,6 +186,7 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
       listenable: queue,
       builder: (context, _) {
         final captures = queue.captures;
+        final photos = captures.where(queue.hasSentPhoto).length;
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -112,7 +227,32 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 capture: capture,
                 queue: queue,
                 onChooseProject: _choosing ? null : () => unawaited(_chooseProject(capture)),
+                onShare: _exporting ? null : () => unawaited(_share(capture)),
+                onSave: _exporting ? null : () => unawaited(_savePhoto(capture)),
+                onDeletePhoto: () => unawaited(_deletePhotos('Delete this photo?', () => queue.deletePhoto(capture))),
               ),
+            if (photos > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                context.t(
+                  'Sent photos stay in this app until you delete them. Removing the app deletes them too.',
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => unawaited(_showNotice(asks: false)),
+                    child: Text(context.t('Before you share a photo')),
+                  ),
+                  if (photos > 1)
+                    TextButton(
+                      onPressed: () => unawaited(_deletePhotos('Delete all sent photos?', queue.deleteSentPhotos)),
+                      child: Text(context.t('Delete all sent photos')),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 32),
             Text(
               context.t(
@@ -146,11 +286,21 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
 }
 
 class _CaptureTile extends StatelessWidget {
-  const _CaptureTile({required this.capture, required this.queue, required this.onChooseProject});
+  const _CaptureTile({
+    required this.capture,
+    required this.queue,
+    required this.onChooseProject,
+    required this.onShare,
+    required this.onSave,
+    required this.onDeletePhoto,
+  });
 
   final QueuedCapture capture;
   final CaptureQueue queue;
   final VoidCallback? onChooseProject;
+  final VoidCallback? onShare;
+  final VoidCallback? onSave;
+  final VoidCallback onDeletePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -164,6 +314,8 @@ class _CaptureTile extends StatelessWidget {
         '${TimeOfDay.fromDateTime(local).format(context)}';
     final scheme = Theme.of(context).colorScheme;
     final isSent = capture.state == CaptureState.sent;
+    final hasPhoto = queue.hasSentPhoto(capture);
+    final stateIcon = Icon(icon, color: capture.state == CaptureState.rejected ? context.colors.caution : scheme.primary);
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
@@ -174,7 +326,20 @@ class _CaptureTile extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
         titleAlignment: ListTileTitleAlignment.top,
-        leading: Icon(icon, color: capture.state == CaptureState.rejected ? context.colors.caution : scheme.primary),
+        leading: !hasPhoto
+            ? stateIcon
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.file(
+                  queue.photoOf(capture),
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.cover,
+                  cacheWidth: 224,
+                  excludeFromSemantics: true, // the code beside it says which one it is
+                  errorBuilder: (_, _, _) => stateIcon,
+                ),
+              ),
         title: Text(title, style: signStyle.copyWith(fontSize: 19, letterSpacing: isSent ? .5 : 0)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,10 +356,28 @@ class _CaptureTile extends StatelessWidget {
               ),
             if (isSent) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _showCode(context, capture.receipt!),
-                icon: const Icon(Icons.qr_code_2),
-                label: Text(context.t('Show QR code')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (hasPhoto) ...[
+                    OutlinedButton.icon(
+                      onPressed: onShare,
+                      icon: const Icon(Icons.share),
+                      label: Text(context.t('Share photo')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: onSave,
+                      icon: const Icon(Icons.save_alt),
+                      label: Text(context.t('Save photo')),
+                    ),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () => _showCode(context, capture.receipt!),
+                    icon: const Icon(Icons.qr_code_2),
+                    label: Text(context.t('Show QR code')),
+                  ),
+                ],
               ),
             ],
             if (capture.needsProject) ...[
@@ -205,6 +388,18 @@ class _CaptureTile extends StatelessWidget {
         ),
         trailing: capture.state == CaptureState.waiting
             ? null
+            : hasPhoto
+            ? PopupMenuButton<VoidCallback>(
+                tooltip: context.t('Delete or remove'),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: onDeletePhoto, child: Text(context.t('Delete photo, keep code'))),
+                  PopupMenuItem(
+                    value: () => unawaited(_remove(context)),
+                    child: Text(context.t('Remove from this phone')),
+                  ),
+                ],
+              )
             : IconButton(
                 tooltip: context.t('Remove from this phone'),
                 icon: const Icon(Icons.close),
@@ -218,15 +413,19 @@ class _CaptureTile extends StatelessWidget {
   /// Asks first, because a code that was not written down cannot be found again.
   Future<void> _remove(BuildContext context) async {
     final isSent = capture.state == CaptureState.sent;
+    final hasPhoto = queue.hasSentPhoto(capture);
     final remove = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.t('Remove from this phone?')),
         content: Text(
           isSent
-              ? context.t('Keep the code {code} if you still need it. The signed record stays on the server.', {
-                  'code': capture.receipt!.code,
-                })
+              ? [
+                  context.t('Keep the code {code} if you still need it. The signed record stays on the server.', {
+                    'code': capture.receipt!.code,
+                  }),
+                  if (hasPhoto) context.t('The photo in this app is deleted too.'),
+                ].join(' ')
               : context.t('This photo was not accepted. Removing it deletes it for good.'),
         ),
         actions: [

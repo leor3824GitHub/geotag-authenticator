@@ -105,6 +105,8 @@ Anyone can sign a copy of someone's photo. So when the exact match is an uncheck
 - Detect and report mock location; hash and sign on the device with hardware-backed keys.
 - Attest with Play Integrity (Android) or App Attest (iOS).
 - Queue captures offline and submit them when connected.
+- Before signing, remove the photo's hidden details, such as its exact time (`photo_file.dart`); nothing may change the file afterwards. A sent photo stays in private app storage until the person deletes it, because the server keeps none.
+- Only a sent photo can be shared or saved, always as the exact signed file and named after its code (`photo_export.dart`). Sharing earlier would let someone else sign a copy first. Plan: `docs/plans/save-and-share/`.
 - Opens on Nearby, a map and list of projects. Do not ask for location at launch, and send only places rounded to about 1 km. The nearest 100 projects are kept for offline use, and each set replaces the last.
 - The camera suggests saved projects whose area holds the current position (`project_match.dart`), but never links one without a tap. A nonce requested for one project works only for it, so changing the project after the photo makes it an offline capture unless it is retaken.
 - A capture refused with `project_ambiguous` can be signed again for a chosen project, because the server stored nothing. The report is cleared, because it was not about that project in particular.

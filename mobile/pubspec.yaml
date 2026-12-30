@@ -18,6 +18,8 @@ dependencies:
   material_ui: ^1.14.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  share_plus: ^13.3.1
+  flutter_file_dialog: ^3.3.8
 
 dev_dependencies:
   flutter_test:

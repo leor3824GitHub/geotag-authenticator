@@ -83,7 +83,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: appTheme(Brightness.dark),
-          home: Scaffold(body: MyPhotosScreen(api: server.api, queue: queue, onSend: () {}, onTakePhoto: () {})),
+          home: Scaffold(body: MyPhotosScreen(api: server.api, queue: queue, export: FakeExport(), onSend: () {}, onTakePhoto: () {})),
         ),
       );
     }
