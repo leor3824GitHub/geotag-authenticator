@@ -58,3 +58,14 @@ def test_half_a_location_is_refused(client, params):
 ])
 def test_limits(client, params, status):
     assert client.get("/v1/projects", params=params).status_code == status
+
+
+def test_source_attribution_is_returned_and_optional(client, submit):
+    flood, road = client.get(f"/v1/projects/{FLOOD}").json(), client.get(f"/v1/projects/{ROAD}").json()
+    assert (flood["source_name"], flood["source_retrieved"]) == ("Synthetic test source", "2026-01-15")
+    assert (road["source_name"], road["source_retrieved"]) == (None, None)
+    listed = {p["contract_id"]: p["source_name"] for p in client.get("/v1/projects").json()["projects"]}
+    assert listed == {FLOOD: "Synthetic test source", ROAD: None}
+
+    capture = submit(contract_id=FLOOD).json()["capture"]
+    assert (capture["source_name"], capture["source_retrieved"]) == ("Synthetic test source", "2026-01-15")

@@ -71,6 +71,8 @@ def test_joins_the_three_tables(tmp_path, as_zip):
         "longitude": 120.8,
         "geofence_m": 200.0,
         "source_url": "https://www.dime.gov.ph/dashboard?search=P-1",
+        "source_name": "Project DIME, Department of Budget and Management",
+        "source_retrieved": "2026-01-01",
     }]
 
 
@@ -141,3 +143,18 @@ def test_missing_table_stops(tmp_path):
 def test_no_usable_projects_exits_nonzero(tmp_path):
     code, projects = run(tmp_path, export(tmp_path, [project("P-1")], [component("P-1", 0, 0)]))
     assert code == 1 and projects == []
+
+
+def test_retrieved_date_can_be_given_or_be_missing(tmp_path, capsys):
+    path = export(tmp_path, [project("P-1")], [component("P-1", 14.5, 120.8)])
+    _, projects = run(tmp_path, path, "--retrieved", "2026-02-03")
+    assert projects[0]["source_retrieved"] == "2026-02-03"
+
+    no_banner = tmp_path / "no-banner"
+    no_banner.mkdir()
+    for name in ["main-projects.csv", "project-components.csv", "contracts.csv"]:
+        text = zipfile.ZipFile(path).read(name).decode("utf-8-sig")
+        (no_banner / name).write_text(text.split("\n", 1)[1], encoding="utf-8")
+    _, projects = run(tmp_path, no_banner)
+    assert projects[0]["source_retrieved"] is None
+    assert "pass --retrieved" in capsys.readouterr().err

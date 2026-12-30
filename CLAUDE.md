@@ -6,7 +6,7 @@ Full design: [geotag_authenticator_project_blueprint.md](geotag_authenticator_pr
 
 ## Current state
 
-As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/`, `/v/{code}`, `/projects` and `/projects/{contract_id}`) and Android capture app (`mobile/`, see its README) exist. `SECURITY.md` does not, and there is no iOS build, although the blueprint marks some of them "Created". Check the disk before relying on a file, and update this section as code lands.
+As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/`, `/v/{code}`, `/projects` and `/projects/{contract_id}`), Android capture app (`mobile/`, see its README) and `SECURITY.md` exist. There is no iOS build, although the blueprint marks it "Created". Real project data comes only from a hand-downloaded Project DIME export, converted by `backend/tools/import_dime.py` into the git-ignored `data/` folder; each project carries `source_name` and `source_retrieved` for attribution. Check the disk before relying on a file, and update this section as code lands.
 
 Backend gaps: only `ATTESTATION_MODE=dev` is implemented, so no real capture can reach `PASS` or count toward consensus yet, Play Integrity is not built in the app either, and there is no rate limiting.
 
@@ -116,4 +116,6 @@ The blueprint does not settle these. Ask the user before implementing the affect
 docker compose up --build api            # Verifier on http://localhost:8000 (API docs at /docs)
 docker compose run --build --rm test     # Tests against real PostGIS, in a separate database
 docker compose down                      # Stop; add -v to also delete local data
+python backend/tools/import_dime.py data/<export>.zip data/dime_seed.json   # Local seed from a DIME export (data/ is git-ignored)
+docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api   # Serve that seed instead of the sample
 ```

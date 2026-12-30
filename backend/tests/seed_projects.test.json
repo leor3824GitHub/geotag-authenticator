@@ -6,7 +6,9 @@
     "latitude": 14.5,
     "longitude": 120.8,
     "geofence_m": 100,
-    "source_url": "https://example.org/projects/SAMPLE-0001"
+    "source_url": "https://example.org/projects/SAMPLE-0001",
+    "source_name": "Synthetic test source",
+    "source_retrieved": "2026-01-15"
   },
   {
     "contract_id": "SAMPLE-0002",

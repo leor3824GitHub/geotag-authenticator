@@ -12,7 +12,8 @@ The input is the export ZIP, or a folder holding its three CSV files:
 
 A project's pin is the centre of its components' start points. Its geofence is --geofence-m, widened
 to reach its farthest component, up to --max-geofence-m. Projects without coordinates, or whose
-components lie further apart than that, are skipped and counted.
+components lie further apart than that, are skipped and counted. Each project credits Project DIME
+and the export date, which the web verifier shows next to the source link.
 """
 
 import argparse
@@ -20,9 +21,11 @@ import csv
 import io
 import json
 import math
+import re
 import sys
 import zipfile
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
 
 FILES = {"main": "main-projects.csv", "components": "project-components.csv", "contracts": "contracts.csv"}
@@ -33,19 +36,24 @@ DEFAULT_GEOFENCE_M = 200.0
 DEFAULT_MAX_GEOFENCE_M = 1000.0
 DEFAULT_SOURCE_URL = "https://www.dime.gov.ph/dashboard?search={contract_id}"
 DEFAULT_AGENCY = "Not stated in export"
+SOURCE_NAME = "Project DIME, Department of Budget and Management"
 EARTH_M_PER_DEG = 111_320
 
 
-def read_table(text: str) -> list[dict]:
-    """Rows of one export CSV, skipping the 'Generated from the Project DIME website' banner line."""
+def read_table(text: str) -> tuple[list[dict], date | None]:
+    """Rows of one export CSV, and the export date from its 'Generated from ... at 12/30/2026' banner."""
     text = text.lstrip("\ufeff")
+    exported = None
     if text.startswith("Generated from"):
-        text = text.split("\n", 1)[1] if "\n" in text else ""
-    return list(csv.DictReader(io.StringIO(text, newline="")))
+        banner, _, text = text.partition("\n")
+        if found := re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", banner):
+            month, day, year = map(int, found.groups())
+            exported = date(year, month, day)
+    return list(csv.DictReader(io.StringIO(text, newline=""))), exported
 
 
-def read_export(path: Path) -> dict[str, list[dict]]:
-    """The three tables from the export ZIP or from a folder of its CSV files."""
+def read_export(path: Path) -> dict:
+    """The three tables from the export ZIP or a folder of its CSV files, and the export date."""
     if path.is_dir():
         missing = [n for n in FILES.values() if not (path / n).is_file()]
         read = lambda name: (path / name).read_text(encoding="utf-8-sig")  # noqa: E731
@@ -55,7 +63,8 @@ def read_export(path: Path) -> dict[str, list[dict]]:
         read = lambda name: archive.read(name).decode("utf-8-sig")  # noqa: E731
     if missing:
         raise SystemExit(f"{path} lacks {', '.join(missing)}. Export all three column groups from DIME.")
-    return {key: read_table(read(name)) for key, name in FILES.items()}
+    tables = {key: read_table(read(name)) for key, name in FILES.items()}
+    return {key: rows for key, (rows, _) in tables.items()} | {"exported": tables["main"][1]}
 
 
 def parse_float(value: str | None) -> float | None:
@@ -81,7 +90,8 @@ def clean(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
-def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str):
+def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str,
+            retrieved: date | None):
     """Seed projects and a Counter of skip reasons."""
     offices = {clean(r.get("Contract ID")): clean(r.get("Implementing Office")) for r in tables["contracts"]}
     points, agencies, bad_points = defaultdict(list), defaultdict(set), Counter()
@@ -132,6 +142,8 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
             "longitude": round(centre[1], 7),
             "geofence_m": float(max(geofence_m, math.ceil(reach))),
             "source_url": source_url.format(contract_id=contract_id),
+            "source_name": SOURCE_NAME,
+            "source_retrieved": retrieved.isoformat() if retrieved else None,
         })
     return projects, skipped
 
@@ -146,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip projects whose components need a wider geofence (default %(default)g)")
     parser.add_argument("--source-url", default=DEFAULT_SOURCE_URL,
                         help="attribution link per project; {contract_id} is replaced (default: %(default)s)")
+    parser.add_argument("--retrieved", type=date.fromisoformat,
+                        help="export date, YYYY-MM-DD (default: read from the export's banner line)")
     args = parser.parse_args(argv)
 
     if not 0 < args.geofence_m <= args.max_geofence_m:
@@ -155,8 +169,11 @@ def main(argv: list[str] | None = None) -> int:
 
     tables = read_export(args.export)
     projects, skipped = convert(
-        tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url
+        tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
+        retrieved=args.retrieved or tables["exported"],
     )
+    if not (args.retrieved or tables["exported"]):
+        print("No export date found; pass --retrieved YYYY-MM-DD so pages can show it.", file=sys.stderr)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(projects, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(projects)} of {len(tables['main'])} projects to {args.output}", file=sys.stderr)

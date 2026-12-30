@@ -218,6 +218,8 @@ const FIL = {
   "Flagged for manual review: at least 2 devices reported a discrepancy. This is not a finding of wrongdoing.": "Para sa manual review: hindi bababa sa 2 device ang nag-report ng pagkakaiba sa record. Hindi ito nangangahulugang may ginawang mali ang sinuman.",
   "No public status yet: there are not enough eligible captures.": "Wala pang public status: kulang pa ang mga photo na puwedeng bilangin.",
   "Open the source record": "Buksan ang source record",
+  "Source: {source}, copied on {date}. This copy may be out of date.": "Source: {source}, kinopya noong {date}. Puwedeng luma na ang kopyang ito.",
+  "Source: {source}": "Source: {source}",
   "Project record": "Record ng project",
   "Photo location": "Location ng photo",
   "The phone and app passed an integrity check.": "Pumasa sa integrity check ang phone at app.",
@@ -321,9 +323,22 @@ const projectPath = (id) => `/projects/${encodeURIComponent(id)}`;
 const consensusText = (project) => CONSENSUS[project.consensus.status]
   ?? "No public status yet: there are not enough eligible captures.";
 const count = (n, one, many) => t(n === 1 ? one : many, { n });
-const sourceLink = (url) => /^https?:\/\//i.test(url)
-  ? [el("p", {}, el("a", { href: url, rel: "noopener noreferrer", target: "_blank", textContent: t("Open the source record") }))]
-  : [];
+const day = (iso) => new Date(`${iso}T12:00:00+08:00`).toLocaleDateString(`${language}-PH`, {
+  timeZone: "Asia/Manila", dateStyle: "medium",
+});
+// Credits the publisher of the cached record, and links to it.
+function sourceCredit({ source_url: url, source_name: name, source_retrieved: retrieved }) {
+  const parts = [];
+  if (name) {
+    parts.push(el("p", { className: "note", textContent: retrieved
+      ? t("Source: {source}, copied on {date}. This copy may be out of date.", { source: name, date: day(retrieved) })
+      : t("Source: {source}", { source: name }) }));
+  }
+  if (/^https?:\/\//i.test(url)) {
+    parts.push(el("p", {}, el("a", { href: url, rel: "noopener noreferrer", target: "_blank", textContent: t("Open the source record") })));
+  }
+  return parts;
+}
 
 /* Map. The page still works as text if Leaflet cannot load. */
 let map, layers;
@@ -428,7 +443,7 @@ function details(capture, project) {
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
       el("p", { textContent: t("Contract {id}", { id: capture.contract_id }) }));
     if (project) parts.push(el("p", { textContent: t(consensusText(project)) }));
-    parts.push(...sourceLink(capture.source_url));
+    parts.push(...sourceCredit(capture));
   }
   return parts;
 }
@@ -496,7 +511,7 @@ function showProject(p) {
       el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
       el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") })),
     el("p", { className: "note", textContent: t("The recorded location is copied from the source and may be approximate.") }),
-    ...sourceLink(p.source_url),
+    ...sourceCredit(p),
     el("p", {}, el("a", {
       href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
       rel: "noopener noreferrer", target: "_blank", textContent: t("Open the location in OpenStreetMap"),

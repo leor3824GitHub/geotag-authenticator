@@ -17,6 +17,26 @@ The bundled projects are synthetic. Local development runs with `ATTESTATION_MOD
 
 The backend and web verifier work. The Android [capture app](mobile/README.md) is built but not yet field-tested, and device attestation is not built. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
 
+## Project data
+
+The repository ships only synthetic projects. To work with real records, load a local copy of a source's public export. It stays on your machine under `data/`, which git ignores.
+
+### Project DIME
+
+Project records can come from [Project DIME](https://www.dime.gov.ph/) (Digital Information for Monitoring and Evaluation) of the Department of Budget and Management. Its dashboard exports projects, contracts and components as CSV files in a ZIP.
+
+```bash
+python backend/tools/import_dime.py data/DIME-public-export-....zip data/dime_seed.json
+docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api
+```
+
+- Each imported project credits Project DIME and the export date, and links back to the source. The web verifier shows this on every project and capture page.
+- Names, implementing offices and coordinates are copied as published. Locations may be approximate, and a cached copy can fall behind the source.
+- Projects that DIME publishes without coordinates cannot be placed on the map and are left out.
+- This tool reads exports downloaded by hand. It does not scrape DIME or write anything back.
+- DIME data stays under DBM's terms. Do not commit exports or seed files built from them.
+- Using DIME data does not make this tool an official DBM service. See the disclaimer above.
+
 ## Screenshots
 
 The web verifier with the synthetic seed projects (no real project data):
@@ -27,4 +47,4 @@ The web verifier with the synthetic seed projects (no real project data):
 
 ## License
 
-Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms. Map data © OpenStreetMap contributors.
+Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms: project records imported from Project DIME, Department of Budget and Management. Map data © OpenStreetMap contributors.

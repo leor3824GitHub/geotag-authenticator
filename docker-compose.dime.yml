@@ -1,0 +1,13 @@
+# Serve projects from a local Project DIME export instead of the synthetic sample.
+# Build data/dime_seed.json first with backend/tools/import_dime.py. data/ is git-ignored: never commit it.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api
+#
+# The seed refresh only adds and updates projects. To go back to the sample alone, run
+# `docker compose down -v` first (this also deletes local captures).
+services:
+  api:
+    environment:
+      SEED_FILE: ../data/dime_seed.json # relative to /app/backend
+    volumes:
+      - ./data:/app/data:ro

@@ -18,7 +18,7 @@ CAPTURE_SELECT = """
            ST_Y(c.location::geometry) AS latitude, ST_X(c.location::geometry) AS longitude,
            c.accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
            d.verification_code AS duplicate_of, c.duplicate_hamming,
-           p.name AS project_name, p.source_url,
+           p.name AS project_name, p.source_url, p.source_name, p.source_retrieved,
            ST_Y(p.location::geometry) AS claimed_latitude, ST_X(p.location::geometry) AS claimed_longitude,
            p.geofence_m, ST_Distance(c.location, p.location) AS distance_m,
            ST_DWithin(c.location, p.location, p.geofence_m + c.accuracy_m) AS within_geofence
@@ -32,16 +32,23 @@ def set_up(conn: Connection, seed_file: str) -> None:
     """Apply the schema and refresh the project cache from the seed file (a path relative to backend/)."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
-    projects = json.loads((HERE / seed_file).read_text(encoding="utf-8"))
+    # Attribution fields are optional in seed files.
+    projects = [
+        {"source_name": None, "source_retrieved": None, **p}
+        for p in json.loads((HERE / seed_file).read_text(encoding="utf-8"))
+    ]
     with conn.cursor() as cur:
         cur.executemany(
             """
-            INSERT INTO projects (contract_id, name, agency, location, geofence_m, source_url)
+            INSERT INTO projects (contract_id, name, agency, location, geofence_m, source_url,
+                                  source_name, source_retrieved)
             VALUES (%(contract_id)s, %(name)s, %(agency)s,
-                    ST_Point(%(longitude)s, %(latitude)s, 4326)::geography, %(geofence_m)s, %(source_url)s)
+                    ST_Point(%(longitude)s, %(latitude)s, 4326)::geography, %(geofence_m)s, %(source_url)s,
+                    %(source_name)s, %(source_retrieved)s)
             ON CONFLICT (contract_id) DO UPDATE SET
                 name = EXCLUDED.name, agency = EXCLUDED.agency, location = EXCLUDED.location,
-                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url
+                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url,
+                source_name = EXCLUDED.source_name, source_retrieved = EXCLUDED.source_retrieved
             """,
             projects,
         )
@@ -55,7 +62,7 @@ def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
     project = conn.execute(
         """
         SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude,
-               ST_X(location::geometry) AS longitude, geofence_m, source_url,
+               ST_X(location::geometry) AS longitude, geofence_m, source_url, source_name, source_retrieved,
                (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
         FROM projects p WHERE contract_id = %s
         """,
@@ -77,7 +84,7 @@ def search_projects(
     projects = conn.execute(
         f"""
         SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude,
-               ST_X(location::geometry) AS longitude, geofence_m, source_url,
+               ST_X(location::geometry) AS longitude, geofence_m, source_url, source_name, source_retrieved,
                (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
         {matches}
         ORDER BY ST_Distance(location, ST_Point(%(lon)s::float8, %(lat)s::float8, 4326)::geography),

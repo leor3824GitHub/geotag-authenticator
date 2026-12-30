@@ -8,8 +8,12 @@ CREATE TABLE IF NOT EXISTS projects (
     agency       text NOT NULL,
     location     geography(Point, 4326) NOT NULL,
     geofence_m   double precision NOT NULL CHECK (geofence_m > 0),
-    source_url   text NOT NULL
+    source_url   text NOT NULL,
+    source_name       text,  -- who published the record, for attribution
+    source_retrieved  date   -- when the local copy was exported
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_name text;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_retrieved date;
 
 CREATE TABLE IF NOT EXISTS challenges (
     nonce           text PRIMARY KEY,
