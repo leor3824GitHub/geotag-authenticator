@@ -230,6 +230,26 @@ const FIL = {
   "Taken online, within minutes of a server check.": "Kinunan habang online, ilang minuto lang mula sa server check.",
   "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy).": "{distance} ang layo sa naka-record na location ng project, ayon sa phone ({area} na project area at {accuracy} na GPS accuracy).",
   "Reported {distance} from the project's recorded location, outside the {area} project area plus {accuracy} GPS accuracy.": "{distance} ang layo sa naka-record na location ng project, ayon sa phone. Labas ito sa {area} na project area at {accuracy} na GPS accuracy.",
+  "This project has no recorded location, so the photo's location could not be compared.": "Walang naka-record na location ang project na ito, kaya hindi maikumpara ang location ng photo.",
+  "No public status: this project has no recorded location, so photos cannot be compared with it.": "Walang public status: walang naka-record na location ang project na ito, kaya hindi maikumpara rito ang mga photo.",
+  "No recorded location": "Walang naka-record na location",
+  "The source gives no coordinates for this project.": "Walang coordinates ang project na ito sa source.",
+  "The source's coordinates are outside the Philippines, so they are not used.": "Nasa labas ng Pilipinas ang coordinates sa source, kaya hindi ginamit ang mga ito.",
+  "The parts of this project are too far apart for one location.": "Masyadong magkakalayo ang mga bahagi ng project na ito para sa iisang location.",
+  "Only some parts of this project have coordinates in the source.": "Ilang bahagi lang ng project na ito ang may coordinates sa source.",
+  "From the source record": "Mula sa source record",
+  "Type": "Uri",
+  "Place": "Lugar",
+  "Contract status": "Status ng contract",
+  "{status} (as of {date})": "{status} (noong {date})",
+  "Contract cost": "Halaga ng contract",
+  "{amount} (whole contract)": "{amount} (buong contract)",
+  "Target dates": "Target na petsa",
+  "Actual dates": "Aktuwal na petsa",
+  "{start} to {end}": "{start} hanggang {end}",
+  "not stated": "hindi nakasaad",
+  "The contract cost is not the amount paid.": "Ang halaga ng contract ay hindi ang halagang nabayaran na.",
+  "This contract also covers the projects below. The cost is for all of them together.": "Sakop din ng contract na ito ang mga project sa ibaba. Para sa lahat ng ito ang halaga.",
   "Not linked to a project, so there is no recorded location to compare.": "Hindi naka-link sa project, kaya walang naka-record na location na maikukumpara.",
   "Closely resembles an earlier capture:": "Kahawig na kahawig ng mas naunang capture:",
   "Code": "Code",
@@ -239,7 +259,8 @@ const FIL = {
   "Record": "Record",
   "Report": "Report",
   "{report} (one contributor's view)": "{report} (pananaw ng isang contributor)",
-  "Contract {id}": "Contract {id}",
+  "Contract ID {id}": "Contract ID {id}",
+  "Project code {id}": "Project code {id}",
   "Status: {status}": "Status: {status}",
   "No project matches. Try fewer words, or part of the contract ID.": "Walang tumugmang project. Bawasan ang mga salita, o i-type ang bahagi ng contract ID.",
   "{n} project": "{n} project",
@@ -249,7 +270,8 @@ const FIL = {
   "{n} signed photo": "{n} signed photo",
   "{n} signed photos": "{n} signed photos",
   "{distance} away": "{distance} ang layo",
-  "Contract": "Contract",
+  "Contract ID": "Contract ID",
+  "Project code": "Project code",
   "Agency": "Ahensya",
   "Signed photos": "Signed photos",
   "Project area": "Project area",
@@ -267,7 +289,7 @@ const FIL = {
   "Code not found": "Hindi nahanap ang code",
   "Check the code against the printed copy and try again.": "Ikumpara ang code sa naka-print na kopya at subukan ulit.",
   "Project not found": "Hindi nahanap ang project",
-  "Check the contract ID, or search for the project by name.": "I-check ang contract ID, o hanapin ang project gamit ang pangalan nito.",
+  "Check the project code, or search for the project by name.": "I-check ang project code, o hanapin ang project gamit ang pangalan nito.",
   "The request could not be completed": "Hindi natapos ang request",
   "Comparing the photo…": "Kinukumpara ang photo…",
   "This file is larger than 20 MB. Choose a smaller copy.": "Lampas sa 20 MB ang file na ito. Pumili ng mas maliit na kopya.",
@@ -320,7 +342,18 @@ const time = (iso) => new Date(iso).toLocaleString(`${language}-PH`, {
 
 const position = (lat, lon) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 const projectPath = (id) => `/projects/${encodeURIComponent(id)}`;
-const consensusText = (project) => CONSENSUS[project.consensus.status]
+const idNotes = (p) => [p.source_contract_id && t("Contract ID {id}", { id: p.source_contract_id }), t("Project code {id}", { id: p.contract_id })]
+  .filter(Boolean);
+const LOCATION_NOTES = {
+  no_coordinates: "The source gives no coordinates for this project.",
+  outside_country: "The source's coordinates are outside the Philippines, so they are not used.",
+  spread_out: "The parts of this project are too far apart for one location.",
+  partial: "Only some parts of this project have coordinates in the source.",
+};
+const located = (project) => project.latitude !== null;
+const consensusText = (project) => !located(project)
+  ? "No public status: this project has no recorded location, so photos cannot be compared with it."
+  : CONSENSUS[project.consensus.status]
   ?? "No public status yet: there are not enough eligible captures.";
 const count = (n, one, many) => t(n === 1 ? one : many, { n });
 const day = (iso) => new Date(`${iso}T12:00:00+08:00`).toLocaleDateString(`${language}-PH`, {
@@ -371,16 +404,17 @@ const fitMap = (maxZoom) => map.fitBounds(layers.getBounds(), { padding: [50, 50
 // The list holds the same links, so the pins need no keyboard access of their own.
 function drawProjects(projects) {
   if (!clearMap(true)) return;
-  for (const p of projects) {
+  const pinned = projects.filter(located);
+  for (const p of pinned) {
     pin([p.latitude, p.longitude], "record", el("span", { textContent: p.name }), "top", false)
       .on("click", () => go(projectPath(p.contract_id)));
   }
-  if (projects.length) fitMap(15);
+  if (pinned.length) fitMap(15);
   else map.fitBounds(PHILIPPINES);
 }
 
 function drawProject(p) {
-  if (!clearMap(true)) return;
+  if (!clearMap(located(p))) return;
   const at = [p.latitude, p.longitude];
   L.circle(at, { radius: p.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
   pin(at, "record", t("Project record"), "top");
@@ -391,7 +425,7 @@ function drawMap(capture) {
   if (!clearMap(Boolean(capture))) return;
   const photo = [capture.latitude, capture.longitude];
   L.circle(photo, { radius: capture.accuracy_m, color: "#c81e64", weight: 1, fillOpacity: .15 }).addTo(layers);
-  if (capture.contract_id) {
+  if (capture.claimed_latitude !== null) {
     const record = [capture.claimed_latitude, capture.claimed_longitude];
     const photoIsNorth = photo[0] > record[0];
     L.circle(record, { radius: capture.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
@@ -413,7 +447,9 @@ function captureChecks(c) {
   if (c.is_mock_location) add(false, t("The phone reported a simulated GPS location."));
   if (c.capture_mode === "OFFLINE") add(false, t("Taken offline. The capture time is the phone's own claim."));
   else add(true, t("Taken online, within minutes of a server check."));
-  if (c.contract_id) {
+  if (c.contract_id && c.claimed_latitude === null) {
+    add(false, t("This project has no recorded location, so the photo's location could not be compared."));
+  } else if (c.contract_id) {
     const values = { distance: metres(c.distance_m), area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) };
     add(c.within_geofence, t(c.within_geofence
       ? "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy)."
@@ -434,14 +470,14 @@ function details(capture, project) {
   fact(t("Taken"), time(capture.captured_at));
   fact(t("Received"), time(capture.received_at));
   fact(t("Photo"), position(capture.latitude, capture.longitude), "photo");
-  if (capture.contract_id) fact(t("Record"), position(capture.claimed_latitude, capture.claimed_longitude), "record");
+  if (capture.claimed_latitude !== null) fact(t("Record"), position(capture.claimed_latitude, capture.claimed_longitude), "record");
   if (capture.report) fact(t("Report"), t("{report} (one contributor's view)", { report: t(REPORTS[capture.report]) }));
 
   const parts = [el("ul", { className: "checks" }, ...captureChecks(capture)), facts];
   if (capture.contract_id) {
     parts.push(
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
-      el("p", { textContent: t("Contract {id}", { id: capture.contract_id }) }));
+      el("p", { textContent: idNotes(capture).join(" · ") }));
     if (project) parts.push(el("p", { textContent: t(consensusText(project)) }));
     parts.push(...sourceCredit(capture));
   }
@@ -470,8 +506,9 @@ function showList({ total = 0, projects = [], error }) {
   if (total > projects.length) summary.push(t("Showing the first {n}. Add a word to narrow the list.", { n: projects.length }));
   $("count").textContent = summary.join(" · ");
   $("list").replaceChildren(...projects.map((p) => {
-    const facts = [p.agency, t("Contract {id}", { id: p.contract_id }), count(p.capture_count, "{n} signed photo", "{n} signed photos")];
-    if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
+    const facts = [p.agency, ...idNotes(p), count(p.capture_count, "{n} signed photo", "{n} signed photos")];
+    if (!located(p)) facts.unshift(t("No recorded location"));
+    else if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
     return el("li", {}, el("a", { href: projectPath(p.contract_id) },
       el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
   }));
@@ -479,15 +516,45 @@ function showList({ total = 0, projects = [], error }) {
   drawProjects(projects);
 }
 
+// What the source says about the contract, kept apart from the photo evidence.
+function sourceFacts(p) {
+  const facts = el("dl");
+  const fact = (name, value) => value && facts.append(el("dt", { textContent: name }), el("dd", { textContent: value }));
+  const dates = (start, end) => (start || end)
+    && t("{start} to {end}", { start: start ? day(start) : t("not stated"), end: end ? day(end) : t("not stated") });
+  const place = p.cities.length ? p.cities.join("; ") : p.district || p.province;
+  fact(t("Type"), p.infra_types.join(", "));
+  fact(t("Place"), [place, p.region].filter(Boolean).join(" · "));
+  fact(t("Contract status"), p.contract_status && p.status_as_of
+    ? t("{status} (as of {date})", { status: p.contract_status, date: day(p.status_as_of) }) : p.contract_status);
+  fact(t("Contract cost"), p.contract_cost !== null && t("{amount} (whole contract)", {
+    amount: p.contract_cost.toLocaleString("en-PH", { style: "currency", currency: "PHP" }) }));
+  fact(t("Target dates"), dates(p.target_start, p.target_end));
+  fact(t("Actual dates"), dates(p.actual_start, p.actual_end));
+  if (!facts.children.length) return [];
+
+  const parts = [el("h3", { textContent: t("From the source record") }), facts];
+  if (p.contract_cost !== null) parts.push(el("p", { className: "note", textContent: t("The contract cost is not the amount paid.") }));
+  if (p.shares_contract_with.length) {
+    parts.push(
+      el("p", { textContent: t("This contract also covers the projects below. The cost is for all of them together.") }),
+      el("ul", {}, ...p.shares_contract_with.map((other) =>
+        el("li", {}, el("a", { href: projectPath(other.contract_id), textContent: other.name })))));
+  }
+  return parts;
+}
+
 function showProject(p) {
   const facts = el("dl");
   const fact = (name, value, className = "") =>
     facts.append(el("dt", { className, textContent: name }), el("dd", { textContent: value }));
-  fact(t("Contract"), p.contract_id);
+  if (p.source_contract_id) fact(t("Contract ID"), p.source_contract_id);
+  fact(t("Project code"), p.contract_id);
   fact(t("Agency"), p.agency);
   fact(t("Signed photos"), String(p.capture_count));
-  fact(t("Record"), position(p.latitude, p.longitude), "key record");
-  fact(t("Project area"), t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) }));
+  if (located(p)) fact(t("Record"), position(p.latitude, p.longitude), "key record");
+  else fact(t("Record"), t("No recorded location"));
+  if (located(p)) fact(t("Project area"), t("Within {distance} of the recorded location", { distance: metres(p.geofence_m) }));
 
   const copy = el("button", { type: "button", className: "quiet", textContent: t("Copy link") });
   copy.addEventListener("click", async () => {
@@ -510,12 +577,14 @@ function showProject(p) {
       el("summary", { textContent: t("How a project gets a status") }),
       el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
       el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") })),
-    el("p", { className: "note", textContent: t("The recorded location is copied from the source and may be approximate.") }),
+    ...sourceFacts(p),
+    ...(p.location_note ? [el("p", { className: "note", textContent: t(LOCATION_NOTES[p.location_note]) })] : []),
+    ...(located(p) ? [el("p", { className: "note", textContent: t("The recorded location is copied from the source and may be approximate.") })] : []),
     ...sourceCredit(p),
-    el("p", {}, el("a", {
+    ...(located(p) ? [el("p", {}, el("a", {
       href: `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=17/${p.latitude}/${p.longitude}`,
       rel: "noopener noreferrer", target: "_blank", textContent: t("Open the location in OpenStreetMap"),
-    })));
+    }))] : []));
   drawProject(p);
 }
 
@@ -562,7 +631,7 @@ async function run(busy, task, render = show) {
     view = error.code === "capture_not_found"
       ? { headline: "Code not found", message: "Check the code against the printed copy and try again." }
       : error.code === "project_not_found"
-      ? { headline: "Project not found", message: "Check the contract ID, or search for the project by name." }
+      ? { headline: "Project not found", message: "Check the project code, or search for the project by name." }
       : { headline: "The request could not be completed", message: error.message };
   }
   if (id !== latest) return;
@@ -588,6 +657,7 @@ let typing;
 
 // Haversine, in metres.
 function distance(from, to) {
+  if (!located(to)) return Infinity;
   const rad = Math.PI / 180;
   const h = Math.sin((to.latitude - from.latitude) * rad / 2) ** 2
     + Math.cos(from.latitude * rad) * Math.cos(to.latitude * rad) * Math.sin((to.longitude - from.longitude) * rad / 2) ** 2;
@@ -607,7 +677,7 @@ function search() {
     try {
       const found = await api(`/v1/projects?${params}`);
       // The server sorts by the rounded location, so finish the order here.
-      if (here) found.projects.sort((a, b) => distance(here, a) - distance(here, b));
+      if (here) found.projects.sort((a, b) => (distance(here, a) - distance(here, b)) || 0); // 0 when neither has a location
       return found;
     } catch (error) {
       return { error: error.message }; // shown in place, so that typing keeps the focus

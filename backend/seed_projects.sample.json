@@ -1,6 +1,15 @@
 [
   {
     "contract_id": "SAMPLE-0001",
+    "source_contract_id": "26XX0001",
+    "region": "Sample Region IV-A",
+    "cities": ["SAMPLE TOWN"],
+    "infra_types": ["Flood control structures"],
+    "contract_status": "Ongoing",
+    "status_as_of": "2026-01-10",
+    "contract_cost": 1234567.89,
+    "target_start": "2025-06-01",
+    "target_end": "2026-06-30",
     "name": "Synthetic sample: flood control structure",
     "agency": "SAMPLE",
     "latitude": 14.4319,
@@ -19,6 +28,7 @@
   },
   {
     "contract_id": "SAMPLE-0003",
+    "source_contract_id": "26XX0003",
     "name": "Synthetic sample: road rehabilitation, Ilocos area",
     "agency": "Sample District Engineering Office",
     "latitude": 18.23,
@@ -145,6 +155,7 @@
   },
   {
     "contract_id": "SAMPLE-0017",
+    "source_contract_id": "26XX0017",
     "name": "Synthetic sample: flood control channel, Northern Mindanao area",
     "agency": "Sample District Engineering Office",
     "latitude": 8.51,
@@ -181,6 +192,7 @@
   },
   {
     "contract_id": "SAMPLE-0021",
+    "source_contract_id": "26XX0017",
     "name": "Synthetic sample: road concreting, Caraga area",
     "agency": "Sample District Engineering Office",
     "latitude": 8.92,
@@ -196,5 +208,22 @@
     "longitude": 124.28,
     "geofence_m": 60,
     "source_url": "https://example.org/projects/SAMPLE-0022"
+  },
+  {
+    "contract_id": "SAMPLE-0023",
+    "source_contract_id": "26XX0023",
+    "name": "Synthetic sample: school building without a recorded location",
+    "agency": "Sample District Engineering Office",
+    "latitude": null,
+    "longitude": null,
+    "location_note": "no_coordinates",
+    "geofence_m": 200,
+    "region": "Sample Region V",
+    "district": "SAMPLE (FIRST DISTRICT)",
+    "infra_types": ["School buildings"],
+    "contract_status": "Ongoing",
+    "status_as_of": "2026-01-10",
+    "contract_cost": 2500000,
+    "source_url": "https://example.org/projects/SAMPLE-0023"
   }
 ]

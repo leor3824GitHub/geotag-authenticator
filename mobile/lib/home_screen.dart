@@ -58,22 +58,22 @@ class _HomeScreenState extends State<HomeScreen> {
       _contractError = null;
       _opening = true;
     });
-    String? projectName;
+    List<Project>? matches; // null when offline: the server checks the ID when the capture is sent
     try {
-      if (contractId.isNotEmpty) projectName = await widget.api.projectName(contractId);
+      if (contractId.isNotEmpty) matches = await widget.api.findProjects(contractId);
     } on RejectedException {
-      if (mounted) {
-        setState(() {
-          _contractError = 'No project has this contract ID. Check it, or leave it blank.';
-          _opening = false;
-        });
-      }
-      return;
+      matches = const [];
     } on UnavailableException {
-      projectName = null; // Offline: the server checks the ID when the capture is sent.
+      matches = null;
     }
     if (!mounted) return;
-    setState(() => _opening = false);
+    setState(() {
+      _opening = false;
+      if (matches?.isEmpty ?? false) _contractError = 'No project has this contract ID. Check it, or leave it blank.';
+    });
+    if (_contractError != null) return;
+    final project = matches == null || matches.length == 1 ? matches?.single : await _chooseProject(matches);
+    if (!mounted || (matches != null && project == null)) return;
     FocusScope.of(context).unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -81,13 +81,31 @@ class _HomeScreenState extends State<HomeScreen> {
           api: widget.api,
           queue: widget.queue,
           trust: widget.trust,
-          contractId: contractId.isEmpty ? null : contractId,
-          projectName: projectName,
+          contractId: project?.code ?? (contractId.isEmpty ? null : contractId),
+          projectName: project?.name,
         ),
       ),
     );
     _send();
   }
+
+  Future<Project?> _chooseProject(List<Project> projects) => showDialog<Project>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(context.t('This contract covers several projects. Choose the one you are at.')),
+      children: [
+        for (final project in projects)
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop(project),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(project.name),
+              subtitle: Text(project.code),
+            ),
+          ),
+      ],
+    ),
+  );
 
   Future<void> _changeLanguage() async {
     try {

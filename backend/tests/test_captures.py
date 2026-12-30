@@ -77,6 +77,48 @@ def test_rejected_submission_keeps_nonce(client, submit):
     assert submit(device, nonce=nonce).status_code == 201
 
 
+# Contract IDs
+
+@pytest.fixture
+def shared_contract(client, db):
+    db.execute("UPDATE projects SET source_contract_id = '26XX0001' WHERE contract_id = 'SAMPLE-0002'")
+    yield
+    db.execute("UPDATE projects SET source_contract_id = NULL WHERE contract_id = 'SAMPLE-0002'")
+
+
+def test_offline_capture_signed_with_a_contract_id_is_linked(submit, db):
+    device, fields = Device(), {"offline": True, "photo": make_photo(7), "contract_id": "26xx0001",
+                                "captured_at": utc(datetime.now(timezone.utc) - timedelta(days=1))}
+    first, retry = submit(device, **fields), submit(device, **fields)
+    assert (first.status_code, retry.status_code) == (201, 200)
+    assert first.json() == retry.json()
+    assert first.json()["capture"]["contract_id"] == "SAMPLE-0001"
+    (manifest,) = db.execute("SELECT manifest FROM captures").fetchone()
+    assert json.loads(manifest)["contract_id"] == "26xx0001"  # stored exactly as signed
+
+
+@pytest.mark.parametrize("asked, signed", [("26XX0001", "SAMPLE-0001"), ("SAMPLE-0001", "26XX0001")])
+def test_nonce_works_with_either_id_of_its_project(client, submit, asked, signed):
+    device = Device()
+    assert submit(device, nonce=challenge(client, device, contract_id=asked), contract_id=signed).status_code == 201
+
+
+def test_nonce_for_another_project_is_refused_with_a_contract_id(client, submit):
+    device = Device()
+    nonce = challenge(client, device, contract_id="SAMPLE-0002")
+    assert_error(submit(device, nonce=nonce, contract_id="26XX0001"), 409, "nonce_invalid")
+
+
+def test_ambiguous_contract_id_stores_nothing_and_keeps_the_nonce(client, submit, db, shared_contract):
+    device = Device()
+    asked = client.post("/v1/captures/challenge", json={"device_id_hash": device.id_hash, "contract_id": "26XX0001"})
+    assert_error(asked, 409, "project_ambiguous")
+    nonce = challenge(client, device)
+    assert_error(submit(device, nonce=nonce, contract_id="26XX0001"), 409, "project_ambiguous")
+    assert db.execute("SELECT count(*) FROM captures").fetchone() == (0,)
+    assert submit(device, nonce=nonce, contract_id="SAMPLE-0001").status_code == 201
+
+
 # Integrity
 
 def test_bad_signature(submit):

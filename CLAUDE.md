@@ -6,7 +6,7 @@ Full design: [geotag_authenticator_project_blueprint.md](geotag_authenticator_pr
 
 ## Current state
 
-As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/`, `/v/{code}`, `/projects` and `/projects/{contract_id}`), Android capture app (`mobile/`, see its README) and `SECURITY.md` exist. There is no iOS build, although the blueprint marks it "Created". Real project data comes only from a hand-downloaded Project DIME export, converted by `backend/tools/import_dime.py` into the git-ignored `data/` folder; each project carries `source_name` and `source_retrieved` for attribution. Check the disk before relying on a file, and update this section as code lands.
+As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/`, `/v/{code}`, `/projects` and `/projects/{contract_id}`), Android capture app (`mobile/`, see its README) and `SECURITY.md` exist. There is no iOS build, although the blueprint marks it "Created". Real project data comes only from a hand-downloaded Project DIME export, converted by `backend/tools/import_dime.py` into the git-ignored `data/` folder; contractor names are left out on purpose, because some can identify a person, and contract cost is for the whole contract, so never add it up; each project carries `source_name` and `source_retrieved` for attribution. Check the disk before relying on a file, and update this section as code lands.
 
 Backend gaps: only `ATTESTATION_MODE=dev` is implemented, so no real capture can reach `PASS` or count toward consensus yet, Play Integrity is not built in the app either, and there is no rate limiting.
 
@@ -38,7 +38,7 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 
 | Endpoint | Behavior |
 | --- | --- |
-| `GET /v1/projects` | Searches cached projects by words in the ID, name or agency; optional `lat`/`lon` sorts by distance (the web page sends them rounded to about 1 km) |
+| `GET /v1/projects` | Searches cached projects by words in either ID, name or agency; `id` finds a whole project code or contract ID, in any case, and can match several projects; optional `lat`/`lon` sorts by distance (the web page sends them rounded to about 1 km) |
 | `GET /v1/projects/{contract_id}` | Cached project details, coordinates, geofence radius, capture count |
 | `POST /v1/captures/challenge` | Single-use nonce, 5-minute expiry, bound to hashed device ID and optional `contract_id` |
 | `POST /v1/captures` | Accepts image, manifest, signature, nonce, attestation token; returns `verification_code` and `/v/{code}` URL |
@@ -46,6 +46,7 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 | `POST /v1/verify/image` | Checks an uploaded photo by SHA-256, then pHash |
 
 - The manifest is canonical JSON containing coordinates, accuracy radius, mock-GPS flag, timestamp and image SHA-256. Client and server must serialize it identically; cover this with shared test vectors.
+- `contract_id` holds the source's **project code** (e.g. DIME `P01000091VS`), also in the manifest. The contract ID is `source_contract_id`, and several projects can share one. Challenges and captures accept either; the server stores the project code, keeps the signed text unchanged, and refuses a shared contract ID with `project_ambiguous`.
 - Manifest numbers are integers (`lat_e7`, `lon_e7`, `accuracy_mm`) because floats serialize differently across languages. Format and example: `backend/manifest.py`, `backend/tests/manifest_v1.json`.
 - Signatures are ECDSA P-256 over SHA-256. `device_id_hash` is the SHA-256 of the device's public key, so the server can check it instead of trusting a claimed ID.
 - A failed attestation is rejected. A mock location is stored and labeled, but never counts toward consensus.
@@ -74,6 +75,7 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 ### Consensus
 
 - `CORROBORATED`: at least 3 captures reporting `matches_claim`, from 3 distinct `device_id_hash` values, across at least 2 calendar days. Each must be `ONLINE`, have `attestation_status = 'PASS'`, `is_mock_location = false`, not be marked `FLAGGED_DUPLICATE`, and be within `geofence_m + accuracy_m` of the pin. Calendar days are in Manila time (`CONSENSUS_TZ=Asia/Manila`).
+- A project without a recorded location (`location` is null, with the reason in `location_note`) can receive captures, but they never count toward a status, because there is no location to compare. Say so; never call such a photo "outside" the project area.
 - `DISCREPANCY_FLAGGED`: at least 2 distinct devices, with captures meeting the same per-capture conditions, report `no_project` or `substandard`. This triggers manual review only.
 
 ### Mobile

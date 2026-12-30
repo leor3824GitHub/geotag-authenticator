@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, Form, Query, Response, UploadFile
 from fastapi.responses import FileResponse
+from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
@@ -36,6 +37,16 @@ IMAGE_MESSAGES = {
 class ChallengeRequest(BaseModel):
     device_id_hash: Sha256Hex
     contract_id: ContractId | None = None
+
+
+def resolve_project(conn: Connection, either_id: str) -> str:
+    """The project code for a project code or contract ID."""
+    codes = store.find_project_codes(conn, either_id)
+    if not codes:
+        raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+    if len(codes) > 1:
+        raise api_error(409, "project_ambiguous", "This contract covers several projects. Use the project code instead.")
+    return codes[0]
 
 
 def create_app(settings: Settings | None = None, attestor: Attestor | None = None) -> FastAPI:
@@ -83,7 +94,8 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
 
     @app.get("/v1/projects")
     def search_projects(
-        q: Annotated[str, Query(max_length=100, description="Words in the contract ID, name or agency")] = "",
+        q: Annotated[str, Query(max_length=100, description="Words in either ID, the name or the agency")] = "",
+        id: Annotated[ContractId | None, Query(description="A whole project code or contract ID, in any case")] = None,
         lat: Annotated[float | None, Query(ge=-90, le=90, description="Sort by distance; send a rounded value")] = None,
         lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -92,7 +104,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             raise api_error(422, "location_incomplete", "Send both lat and lon, or neither.")
         words = q.replace("\0", " ").split()  # PostgreSQL text cannot hold NUL
         with pool.connection() as conn:
-            return store.search_projects(conn, words, lat, lon, limit)
+            return store.search_projects(conn, words, id, lat, lon, limit)
 
     @app.get("/v1/projects/{contract_id}")
     def get_project(contract_id: str):
@@ -105,9 +117,8 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.post("/v1/captures/challenge", status_code=201)
     def create_challenge(body: ChallengeRequest):
         with pool.connection() as conn:
-            if body.contract_id and not store.project_exists(conn, body.contract_id):
-                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
-            return store.create_challenge(conn, body.device_id_hash, body.contract_id, settings.nonce_ttl_s)
+            project_code = body.contract_id and resolve_project(conn, body.contract_id)
+            return store.create_challenge(conn, body.device_id_hash, project_code, settings.nonce_ttl_s)
 
     @app.post("/v1/captures", status_code=201)
     def submit_capture(
@@ -141,10 +152,9 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             if existing := store.get_capture_by_manifest(conn, manifest_sha256):
                 response.status_code = 200
                 return receipt(existing)
-            if parsed.contract_id and not store.project_exists(conn, parsed.contract_id):
-                raise api_error(404, "project_not_found", "No cached project has this contract ID.")
+            project_code = parsed.contract_id and resolve_project(conn, parsed.contract_id)
             if parsed.nonce:
-                challenge = store.consume_nonce(conn, parsed)
+                challenge = store.consume_nonce(conn, parsed, project_code)
                 if not challenge:
                     raise api_error(
                         409, "nonce_invalid", "Nonce is unknown, expired, already used, or for another device or project."
@@ -155,8 +165,8 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
                 conn, phash, settings.phash_threshold
             )
             code = store.insert_capture(
-                conn, parsed, raw=manifest, manifest_sha256=manifest_sha256, signature=signature_raw,
-                public_key=public_key_raw, attestation_status=attestation_status, phash=phash, duplicate=duplicate,
+                conn, parsed, project_code=project_code, raw=manifest, manifest_sha256=manifest_sha256,
+                signature=signature_raw, public_key=public_key_raw, attestation_status=attestation_status, phash=phash, duplicate=duplicate,
             )
             return receipt(store.get_capture(conn, code))
 

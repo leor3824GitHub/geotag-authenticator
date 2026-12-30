@@ -36,6 +36,17 @@ class Receipt {
   };
 }
 
+class Project {
+  const Project({required this.code, required this.name});
+
+  factory Project.fromJson(Map<String, dynamic> json) =>
+      Project(code: json['contract_id'] as String, name: json['name'] as String);
+
+  /// The source's project code, which the server calls contract_id. The billboard shows another ID.
+  final String code;
+  final String name;
+}
+
 class Api {
   Api(this._baseUrl, this._client);
 
@@ -44,9 +55,10 @@ class Api {
 
   Uri _uri(String path) => Uri.parse('$_baseUrl$path');
 
-  Future<String> projectName(String contractId) async {
-    final json = await _send(http.Request('GET', _uri('/v1/projects/${Uri.encodeComponent(contractId)}')));
-    return json['name'] as String;
+  /// The projects with this contract ID or project code. Several projects can share a contract.
+  Future<List<Project>> findProjects(String id) async {
+    final json = await _send(http.Request('GET', _uri('/v1/projects?id=${Uri.encodeQueryComponent(id)}')));
+    return [for (final project in json['projects'] as List) Project.fromJson(project as Map<String, dynamic>)];
   }
 
   Future<String> requestNonce({required String deviceIdHash, String? contractId}) async {
