@@ -2,6 +2,7 @@
 
 import io
 import json
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -389,6 +390,10 @@ BIG_TITLE = MAIN_HEADER + project("UP-1", "x" * 100_000) * 500  # 50 MB, and sma
     (one(main_text=b"\xff\xfe\x00"), "could not be read"),
     (one(main_text=BIG_TITLE), "too large once unpacked"),
     (one("UP 1"), "characters"),
+    (export([project("UP-1")], [component("UP-1", 15.5, 121.0, contract="C" * 65)]), "too long"),
+    (export([project("UP-1", "x" * 2001)]), "more than 2,000 characters"),
+    (one(main_text=",".join(f"c{i}" for i in range(101)) + "\n"), "more than 100 columns"),
+    (export([project("UP-1")], [component("UP-1", 15.5, 121.0)], [contract(cost="1000000000000.01")]), "cost is larger"),
     (one("sample-0001"), "upper and lower case"),
     (one("26XX0001"), "both a project code and a contract ID"),
     (export([project("UP-1", "a\x00b")]), "NUL"),
@@ -432,3 +437,69 @@ def test_records_read_back_as_they_were_saved(client, db):
             assert store.get_project_records(db, ["UP-9"]) == [record]
         finally:
             db.row_factory = psycopg.rows.tuple_row
+
+
+# Exports made to overload the server or mislead a maintainer
+
+def test_a_full_size_export_of_equal_names_and_crowded_pins_is_quick(helper):
+    """Each of these took minutes or gigabytes before it was bounded."""
+    count = 4000
+    codes = [f"UP-{i}" for i in range(count)]
+    # 199 pins in each spot of about 110 m, all of one contract
+    pins = [component(c, 14 + (i // 199) * 0.001 + 0.0005, 121.0005, contract="C-1") for i, c in enumerate(codes)]
+    started = time.monotonic()
+    body = send(helper, export([project(c) for c in codes], pins)).json()
+    assert body["added"] == count
+    assert time.monotonic() - started < 15
+    changes = helper.get(f"/v1/uploads/{body['id']}").json()["changes"]
+    assert max(len(c["related"]) for c in changes) == 20
+
+
+@pytest.mark.parametrize("extra,status", [(0, 201), (-1, 422)])
+def test_total_text_limit(helper, monkeypatch, extra, status):
+    projects, _ = uploads.read_upload(io.BytesIO(one()), [])
+    size = sum(len(json.dumps(p, ensure_ascii=False)) for p in projects)
+    monkeypatch.setattr(uploads, "MAX_PREVIEW_CHARS", size + extra)
+    assert send(helper, one()).status_code == status
+
+
+def test_a_wider_area_is_flagged_even_when_the_pin_stays(helper, boss, submit):
+    add(helper, boss, one())
+    parts = [component("UP-1", lat, 121.0, contract="C-UP-1", suffix=s) for lat, s in ((15.495, "A"), (15.505, "B"))]
+    wider = export([project("UP-1", "Synthetic uploaded road")], parts, [contract("C-UP-1")], date="1/2/2026")
+    flags = lambda number: boss.get(f"/v1/uploads/{number}").json()["changes"][0]["flags"]
+    number = sent(helper, wider)
+    assert flags(number) == ["area_changed"]
+    act(boss, number, "reject")
+    submit(contract_id="UP-1")
+    assert flags(sent(helper, wider)) == ["has_photos", "area_changed"]
+
+
+def test_a_contract_id_that_moves_or_is_shared_is_flagged(helper, boss):
+    def owned(date, **owners):
+        return export([project(c.replace("_", "-"), f"Synthetic {c}") for c in owners],
+                      [component(c.replace("_", "-"), 15.5 + i / 10, 121.0, contract=k) for i, (c, k) in enumerate(owners.items())],
+                      date=date)
+    add(helper, boss, owned("1/1/2026", UP_1="C-1", UP_2="C-2"))
+    number = sent(helper, owned("1/2/2026", UP_1="C-3", UP_2="C-1", UP_3="C-4"))
+    found = {c["contract_id"]: c["flags"] for c in helper.get(f"/v1/uploads/{number}").json()["changes"]}
+    assert found == {"UP-1": ["contract_changed"], "UP-2": ["contract_changed", "contract_shared"], "UP-3": []}
+
+
+@pytest.mark.parametrize("cost,kept", [("1234567890.1234567", 1234567890.12), ("999999999999.99", 999999999999.99)])
+def test_any_accepted_cost_can_be_undone(helper, boss, cost, kept):
+    number = add(helper, boss, export([project("UP-1")], [component("UP-1", 15.5, 121.0)], [contract(cost=cost)]))
+    assert float(stored(helper)["contract_cost"]) == kept
+    assert act(boss, number, "undo").status_code == 200
+
+
+def test_values_that_do_not_read_back_the_same_are_not_applied(helper, boss, db):
+    number = sent(helper, one())
+    db.execute("UPDATE upload_changes SET new_values = jsonb_set(new_values, '{contract_cost}', '1234567890.1234567')")
+    assert code_of(act(boss, number, "approve")) == (409, "not_storable")
+    assert stored(helper) is None
+
+
+def test_invisible_characters_are_removed(helper):
+    number = sent(helper, one(title="Synthetic\u202e daor\u200b"))
+    assert helper.get(f"/v1/uploads/{number}").json()["changes"][0]["name"] == "Synthetic daor"

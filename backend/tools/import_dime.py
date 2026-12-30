@@ -47,6 +47,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
@@ -75,15 +76,19 @@ TITLE_POINT = re.compile(r"(?<![\d.])(\d{1,2}\.\d{3,})\D{1,6}(1[12]\d\.\d{3,})(?
 DEFAULT_AGENCY = "Not stated in export"
 SOURCE_NAME = "Project DIME, Department of Budget and Management"
 EARTH_M_PER_DEG = 111_320
-MAX_PINS_PER_CELL = 500  # in about 110 m; no real export comes near it, and more would take very long to compare
+MAX_PINS_PER_CELL = 200  # in about 110 m; more would take long to compare
+MAX_COLUMNS = 100
+MAX_FIELD = 2000  # characters; the longest in a real export is about 560
+MAX_COST = 1e12  # the database keeps 15 digits, so a larger cost with centavos would not read back the same
+MAX_RELATED = 20  # projects listed as sharing a name or pin
 
 
 class ExportError(ValueError):
     """The export cannot be used. The message is for the person who supplied it."""
 
 
-def read_table(text: str, max_rows: int | None = None) -> tuple[list[dict], date | None, list[str]]:
-    """Rows of one export CSV, its column names, and the export date from its 'Generated from ... at 12/30/2026' banner."""
+def read_table(text: str, needed: tuple[str, ...], max_rows: int | None = None) -> tuple[list[dict], date | None, list[str]]:
+    """The needed columns of one export CSV, all its column names, and the export date from its 'Generated from ... at 12/30/2026' banner."""
     text = text.lstrip("\ufeff")
     if "\0" in text:
         raise ExportError("A file in the export holds NUL characters, which text never has.")
@@ -94,10 +99,16 @@ def read_table(text: str, max_rows: int | None = None) -> tuple[list[dict], date
             month, day, year = map(int, found.groups())
             exported = date(year, month, day)
     reader = csv.DictReader(io.StringIO(text, newline=""))
-    rows = list(islice(reader, max_rows and max_rows + 1))
+    names = list(reader.fieldnames or ())
+    if len(names) > MAX_COLUMNS:  # each row gets a value for every column, however short the row is
+        raise ExportError(f"A file in the export has more than {MAX_COLUMNS} columns.")
+    rows = [{name: row.get(name) for name in needed} for row in islice(reader, max_rows and max_rows + 1)]
     if max_rows and len(rows) > max_rows:
         raise ExportError(f"A file in the export has more than {max_rows:,} rows.")
-    return rows, exported, list(reader.fieldnames or ())
+    # Many projects can share one row's text, so a long field would grow far beyond the file's size.
+    if any(len(value or "") > MAX_FIELD for row in rows for value in row.values()):
+        raise ExportError(f"A field in the export has more than {MAX_FIELD:,} characters.")
+    return rows, exported, names
 
 
 def read_member(archive: zipfile.ZipFile, name: str, max_bytes: int | None) -> str:
@@ -124,7 +135,7 @@ def read_export(path, *, max_bytes: int | None = None, max_rows: int | None = No
         read = lambda name: read_member(archive, name, max_bytes)  # noqa: E731
     if missing:
         raise ExportError(f"The export lacks {', '.join(missing)}. Export all three column groups from DIME.")
-    tables = {key: read_table(read(name), max_rows) for key, name in FILES.items()}
+    tables = {key: read_table(read(name), COLUMNS[key], max_rows) for key, name in FILES.items()}
     lacking = [
         f"{FILES[key]} lacks the column(s) {', '.join(absent)}"
         for key, (_, _, columns) in tables.items()
@@ -153,6 +164,9 @@ def parse_date(value: str | None) -> str | None:
 
 def contract_details(row: dict) -> dict:
     cost = parse_float(row.get("Contract Cost"))
+    if cost and cost > MAX_COST:
+        raise ExportError(f"A contract cost is larger than {MAX_COST:,.0f}.")
+    cost = cost and round(cost, 2)
     return {
         "contract_status": clean(row.get("Contract Status")) or None,
         "status_as_of": parse_date(row.get("As of Date")),
@@ -186,19 +200,20 @@ def title_point(title: str) -> tuple[float, float] | None:
 
 def crowded(pins: dict[str, tuple[float, float]], contract_ids: dict[str, set]) -> set[str]:
     """Projects whose pin has several pins of other contracts right beside it, as at an office."""
-    cells = defaultdict(list)
+    # Grouped by contract, so that the many pins of one contract are skipped together.
+    cells = defaultdict(lambda: defaultdict(list))
     cell = lambda pin: (math.floor(pin[0] * 1000), math.floor(pin[1] * 1000))  # noqa: E731 - about 110 m
     for code, pin in pins.items():
-        cells[cell(pin)].append(code)
-    if max(map(len, cells.values()), default=0) > MAX_PINS_PER_CELL:
+        cells[cell(pin)][frozenset(contract_ids[code])].append(code)
+    if any(sum(map(len, groups.values())) > MAX_PINS_PER_CELL for groups in cells.values()):
         raise ExportError(f"More than {MAX_PINS_PER_CELL} projects are in one spot, so the pins cannot be right.")
     found = set()
     for code, pin in pins.items():
         row, column = cell(pin)
         neighbours = (
             other for r in (row - 1, row, row + 1) for c in (column - 1, column, column + 1)
-            for other in cells.get((r, c), ()) if other != code
-            and not contract_ids[code] & contract_ids[other] and distance_m(pin, pins[other]) <= CROWD_RADIUS_M
+            for ids, others in cells.get((r, c), {}).items() if ids.isdisjoint(contract_ids[code])
+            for other in others if other != code and distance_m(pin, pins[other]) <= CROWD_RADIUS_M
         )
         if len(list(islice(neighbours, CROWD_NEIGHBOURS))) == CROWD_NEIGHBOURS:
             found.add(code)
@@ -211,7 +226,11 @@ def read_wrong_pins(path: Path) -> set[str]:
 
 
 def clean(value: str | None) -> str:
-    return " ".join((value or "").split())
+    """One line of text, without the invisible characters that can hide or reorder what it says."""
+    text = " ".join((value or "").split())
+    if text.isprintable():
+        return text
+    return " ".join("".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf")).split())
 
 
 def check_ids(incoming: list[dict], current: list[dict]) -> None:
@@ -239,6 +258,9 @@ def compare(current: list[dict], incoming: list[dict]) -> dict:
         names[p["name"].casefold()].add(p["contract_id"])
         if pin(p):
             pins[pin(p)].add(p["contract_id"])
+    # One more than is listed, because a project does not count as its own match.
+    names, pins = ({key: sorted(codes)[:MAX_RELATED + 1] for key, codes in found.items()} for found in (names, pins))
+    others = lambda codes, code: [c for c in codes if c != code][:MAX_RELATED]  # noqa: E731
 
     report = {"added": [], "changed": [], "unchanged": 0, "older": [], "flagged": [],
               "not_in_export": sorted(old.keys() - {p["contract_id"] for p in incoming})}
@@ -247,9 +269,9 @@ def compare(current: list[dict], incoming: list[dict]) -> dict:
         before = old.get(code)
         if before is None:
             report["added"].append(code)
-            same = {"name": names[p["name"].casefold()] - {code}, "pin": pins.get(pin(p), set()) - {code}}
+            same = {"name": others(names[p["name"].casefold()], code), "pin": others(pins.get(pin(p), ()), code)}
             if any(same.values()):
-                report["flagged"].append({"contract_id": code} | {f"same_{k}": sorted(v) for k, v in same.items() if v})
+                report["flagged"].append({"contract_id": code} | {f"same_{k}": v for k, v in same.items() if v})
             continue
         if (p.get("source_retrieved") or "9999") < (before.get("source_retrieved") or ""):
             report["older"].append(code)
