@@ -1,6 +1,6 @@
 # Plan: contributing Project DIME data through the web page
 
-Status: all five steps are built. Not yet tried with real GitHub or Google accounts.
+Status: all five steps are built. Sign-in has been tried with a real GitHub account, but not with Google.
 
 ## Goal
 
