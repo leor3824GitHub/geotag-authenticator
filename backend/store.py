@@ -1,5 +1,6 @@
 """Database access. Callers own the transaction."""
 
+import hashlib
 import json
 import math
 import secrets
@@ -58,10 +59,15 @@ HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id)
 
 
 def set_up(conn: Connection, seed_file: str) -> None:
-    """Apply the schema and refresh the project cache from the seed file (a path relative to backend/)."""
+    """Apply the schema, and load the seed file (a path relative to backend/) if it is not the one loaded last."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
-    projects = [{**SEED_DEFAULTS, **p} for p in json.loads((HERE / seed_file).read_text(encoding="utf-8"))]
+    seed = (HERE / seed_file).read_bytes()
+    # The column names are included so that a version of the server that reads more columns loads it again.
+    digest = hashlib.sha256(seed + " ".join(SEED_DEFAULTS).encode()).hexdigest()
+    if conn.execute("SELECT 1 FROM seed_state WHERE digest = %s", (digest,)).fetchone():
+        return
+    projects = [{**SEED_DEFAULTS, **p} for p in json.loads(seed)]
     # Column names come from the constant above, never from the seed file.
     names = ", ".join(SEED_DEFAULTS)
     values = ", ".join(f"%({name})s" for name in SEED_DEFAULTS)
@@ -79,6 +85,10 @@ def set_up(conn: Connection, seed_file: str) -> None:
             """,
             projects,
         )
+    conn.execute(
+        "INSERT INTO seed_state (digest) VALUES (%s) ON CONFLICT (only_row) DO UPDATE SET digest = EXCLUDED.digest",
+        (digest,),
+    )
 
 
 def find_project_codes(conn: Connection, either_id: str) -> list[str]:
@@ -425,3 +435,42 @@ def insert_capture(
         ).fetchone()
         if row:
             return row["verification_code"]
+
+
+def start_session(conn: Connection, provider: str, provider_account_id: str, username: str | None,
+                  token_sha256: str, seconds: int) -> None:
+    conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    conn.execute(
+        """
+        WITH account AS (
+            INSERT INTO accounts (provider, provider_account_id) VALUES (%(provider)s, %(id)s)
+            ON CONFLICT (provider, provider_account_id) DO UPDATE
+                SET name_is_username = COALESCE(accounts.public_name = %(username)s::text, false)
+            RETURNING id
+        )
+        INSERT INTO sessions (token_sha256, account_id, username, expires_at)
+        SELECT %(token)s, id, %(username)s, now() + make_interval(secs => %(seconds)s) FROM account
+        """,
+        {"provider": provider, "id": provider_account_id, "username": username, "token": token_sha256,
+         "seconds": seconds},
+    )
+
+
+def get_session_account(conn: Connection, token_sha256: str) -> dict | None:
+    return conn.execute(
+        """
+        SELECT a.id, a.provider, a.provider_account_id, a.public_name, s.username
+        FROM sessions s JOIN accounts a ON a.id = s.account_id
+        WHERE s.token_sha256 = %s AND s.expires_at > now()
+        """,
+        (token_sha256,),
+    ).fetchone()
+
+
+def end_session(conn: Connection, token_sha256: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token_sha256 = %s", (token_sha256,))
+
+
+def set_public_name(conn: Connection, account_id: int, name: str | None, is_username: bool) -> None:
+    conn.execute("UPDATE accounts SET public_name = %s, name_is_username = %s WHERE id = %s",
+                 (name, is_username, account_id))

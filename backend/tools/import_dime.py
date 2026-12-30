@@ -12,6 +12,13 @@ The input is the export ZIP, or a folder holding its three CSV files:
   contracts.csv            Contract ID, Implementing Office, Contract Status, As of Date, Contract Cost,
                            target and actual dates
 
+A file that lacks one of these columns stops the import, so that a renamed column is never read as
+blank. When no project converts, the output is not written, which keeps the previous seed file.
+
+Before an existing output is replaced, the new projects are compared with it by project code. The
+differences are summarized, and listed in full beside the output as <name>.changes.json. The report
+informs only: the new export is written as it is.
+
 Contractor names are left out on purpose, because some can identify a person. The export's allotment,
 obligation and disbursement are left out because they are always 0.00.
 
@@ -37,6 +44,7 @@ import csv
 import io
 import json
 import math
+import os
 import re
 import sys
 import zipfile
@@ -45,6 +53,13 @@ from datetime import date, datetime
 from pathlib import Path
 
 FILES = {"main": "main-projects.csv", "components": "project-components.csv", "contracts": "contracts.csv"}
+COLUMNS = {
+    "main": ("Project Code", "Title"),
+    "components": ("Project ID", "Contract ID", "Start Latitude", "Start Longitude", "Infra Type", "Region",
+                   "Province", "Legislative District", "Municipality/City"),
+    "contracts": ("Contract ID", "Implementing Office", "Contract Status", "As of Date", "Contract Cost",
+                  "Target Start Date", "Target End Date", "Actual Start Date", "Actual End Date"),
+}
 # Generous bounds around the Philippines, to catch swapped or zeroed coordinates.
 LAT_RANGE = (4.0, 22.0)
 LON_RANGE = (116.0, 127.5)
@@ -61,8 +76,8 @@ SOURCE_NAME = "Project DIME, Department of Budget and Management"
 EARTH_M_PER_DEG = 111_320
 
 
-def read_table(text: str) -> tuple[list[dict], date | None]:
-    """Rows of one export CSV, and the export date from its 'Generated from ... at 12/30/2026' banner."""
+def read_table(text: str) -> tuple[list[dict], date | None, list[str]]:
+    """Rows of one export CSV, its column names, and the export date from its 'Generated from ... at 12/30/2026' banner."""
     text = text.lstrip("\ufeff")
     exported = None
     if text.startswith("Generated from"):
@@ -70,7 +85,8 @@ def read_table(text: str) -> tuple[list[dict], date | None]:
         if found := re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", banner):
             month, day, year = map(int, found.groups())
             exported = date(year, month, day)
-    return list(csv.DictReader(io.StringIO(text, newline=""))), exported
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    return list(reader), exported, list(reader.fieldnames or ())
 
 
 def read_export(path: Path) -> dict:
@@ -85,7 +101,14 @@ def read_export(path: Path) -> dict:
     if missing:
         raise SystemExit(f"{path} lacks {', '.join(missing)}. Export all three column groups from DIME.")
     tables = {key: read_table(read(name)) for key, name in FILES.items()}
-    return {key: rows for key, (rows, _) in tables.items()} | {"exported": tables["main"][1]}
+    lacking = [
+        f"{FILES[key]} lacks the column(s) {', '.join(absent)}"
+        for key, (_, _, columns) in tables.items()
+        if (absent := [c for c in COLUMNS[key] if c not in columns])
+    ]
+    if lacking:
+        raise SystemExit(f"{path}: {'; '.join(lacking)}. Nothing was written.")
+    return {key: rows for key, (rows, _, _) in tables.items()} | {"exported": tables["main"][1]}
 
 
 def parse_float(value: str | None) -> float | None:
@@ -163,6 +186,70 @@ def read_wrong_pins(path: Path) -> set[str]:
 
 def clean(value: str | None) -> str:
     return " ".join((value or "").split())
+
+
+def compare(current: list[dict], incoming: list[dict]) -> dict:
+    """What `incoming` would change in `current`, matching projects by project code.
+
+    A shared name or pin does not make two projects one, so it only flags a new project. The export
+    date differs between any two exports, so it does not count as a change.
+    """
+    old = {p["contract_id"]: p for p in current}
+    pin = lambda p: None if p.get("latitude") is None else (p["latitude"], p.get("longitude"))  # noqa: E731
+    names, pins = defaultdict(set), defaultdict(set)
+    for p in [*current, *incoming]:
+        names[p["name"].casefold()].add(p["contract_id"])
+        if pin(p):
+            pins[pin(p)].add(p["contract_id"])
+
+    report = {"added": [], "changed": [], "unchanged": 0, "older": [], "flagged": [],
+              "not_in_export": sorted(old.keys() - {p["contract_id"] for p in incoming})}
+    for p in incoming:
+        code = p["contract_id"]
+        before = old.get(code)
+        if before is None:
+            report["added"].append(code)
+            same = {"name": names[p["name"].casefold()] - {code}, "pin": pins.get(pin(p), set()) - {code}}
+            if any(same.values()):
+                report["flagged"].append({"contract_id": code} | {f"same_{k}": sorted(v) for k, v in same.items() if v})
+            continue
+        if (p.get("source_retrieved") or "9999") < (before.get("source_retrieved") or ""):
+            report["older"].append(code)
+        fields = {
+            key: [before.get(key), p.get(key)]
+            for key in sorted((before.keys() | p.keys()) - {"source_retrieved"})
+            if before.get(key) != p.get(key)
+        }
+        if fields:
+            report["changed"].append({"contract_id": code, "pin_moved": pin(before) != pin(p), "fields": fields})
+        else:
+            report["unchanged"] += 1
+    report["changed"].sort(key=lambda c: not c["pin_moved"])  # moved pins first: they can change statuses
+    return report
+
+
+def report_changes(output: Path, projects: list[dict]) -> None:
+    """Summarize how `projects` differ from the seed file at `output`, and list it all beside that file."""
+    try:
+        current = json.loads(output.read_text(encoding="utf-8"))
+        report = compare(current, projects)
+    except FileNotFoundError:
+        return
+    except (ValueError, KeyError, TypeError, AttributeError):
+        print(f"Could not read the previous {output}, so changes are not listed.", file=sys.stderr)
+        return
+    moved = sum(c["pin_moved"] for c in report["changed"])
+    print(f"Compared with the previous file: {len(report['added'])} added, {len(report['changed'])} changed "
+          f"({moved} with a moved pin), {report['unchanged']} unchanged, "
+          f"{len(report['not_in_export'])} not in this export", file=sys.stderr)
+    if report["older"]:
+        print(f"  check: {len(report['older'])} come from an older export than the previous file", file=sys.stderr)
+    if report["flagged"]:
+        print(f"  check: {len(report['flagged'])} new projects share a name or pin", file=sys.stderr)
+    if any(report[key] for key in ("added", "changed", "older", "not_in_export")):
+        details = output.with_name(output.stem + ".changes.json")
+        details.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"  details in {details}", file=sys.stderr)
 
 
 def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str,
@@ -287,11 +374,18 @@ def main(argv: list[str] | None = None) -> int:
         tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
         retrieved=args.retrieved or tables["exported"], wrong_pins=read_wrong_pins(args.wrong_pins),
     )
-    if not (args.retrieved or tables["exported"]):
-        print("No export date found; pass --retrieved YYYY-MM-DD so pages can show it.", file=sys.stderr)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(projects, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {len(projects)} of {len(tables['main'])} projects to {args.output}", file=sys.stderr)
+    if projects:
+        if not (args.retrieved or tables["exported"]):
+            print("No export date found; pass --retrieved YYYY-MM-DD so pages can show it.", file=sys.stderr)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        report_changes(args.output, projects)
+        # Written beside the output and then renamed, so that a failure leaves the old file whole.
+        partial = args.output.with_name(args.output.name + ".partial")
+        partial.write_text(json.dumps(projects, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(partial, args.output)
+        print(f"Wrote {len(projects)} of {len(tables['main'])} projects to {args.output}", file=sys.stderr)
+    else:
+        print(f"No projects to write, so {args.output} was left as it was.", file=sys.stderr)
     for reason, count in skipped.most_common():
         print(f"  skipped {count}: {reason}", file=sys.stderr)
     for note, count in notes.most_common():

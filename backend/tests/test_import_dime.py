@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from tools.import_dime import WRONG_PINS, main, read_wrong_pins
+from tools.import_dime import WRONG_PINS, compare, main, read_wrong_pins
 
 BANNER = "Generated from the Project DIME website at 1/1/2026, 12:00:00 AM - {}\n"
 MAIN_HEADER = "Project Code,Project Description,PAP UACS Code,Title,Fund Source,Allotment\n"
@@ -202,9 +202,34 @@ def test_missing_table_stops(tmp_path):
         run(tmp_path, path)
 
 
-def test_no_usable_projects_exits_nonzero(tmp_path):
-    code, projects = run(tmp_path, export(tmp_path, [project("P-1", "")], [component("P-1", 14.5, 120.8)]))
-    assert code == 1 and projects == []
+@pytest.mark.parametrize("name,column", [
+    ("main-projects.csv", "Title"),
+    ("project-components.csv", "Start Latitude"),
+    ("contracts.csv", "Implementing Office"),
+])
+def test_a_missing_column_stops(tmp_path, name, column):
+    path = export(tmp_path, [project("P-1")], [component("P-1", 14.5, 120.8)], as_zip=False)
+    file = path / name
+    file.write_text(file.read_text(encoding="utf-8").replace(column, "Renamed", 1), encoding="utf-8")
+    with pytest.raises(SystemExit, match=f"{name} lacks the column.*{column}"):
+        run(tmp_path, path)
+    assert not (tmp_path / "out").exists()
+
+
+def test_an_empty_file_stops(tmp_path):
+    path = export(tmp_path, [project("P-1")], [component("P-1", 14.5, 120.8)], as_zip=False)
+    (path / "contracts.csv").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit, match="contracts.csv lacks the column"):
+        run(tmp_path, path)
+
+
+@pytest.mark.parametrize("mains", [[], [project("P-1", "")]])
+def test_no_usable_projects_keeps_the_previous_seed(tmp_path, mains):
+    output = tmp_path / "out" / "seed.json"
+    output.parent.mkdir()
+    output.write_text('["previous"]', encoding="utf-8")
+    code, projects = run(tmp_path, export(tmp_path, mains, [component("P-1", 14.5, 120.8)]))
+    assert code == 1 and projects == ["previous"]
 
 
 def test_retrieved_date_can_be_given_or_be_missing(tmp_path, capsys):
@@ -283,3 +308,62 @@ def test_reported_pins_are_dropped(tmp_path):
 
 def test_the_shipped_list_of_wrong_pins_is_readable():
     assert "P01032083MN" in read_wrong_pins(WRONG_PINS)
+
+
+# Comparing with the previous seed
+
+def record(code, name=None, lat=14.5, lon=120.8, retrieved="2026-01-01", **fields):
+    return {"contract_id": code, "name": name or f"Synthetic {code}", "latitude": lat, "longitude": lon,
+            "source_retrieved": retrieved, **fields}
+
+
+def test_compare_matches_by_project_code():
+    current = [record("P-1"), record("P-2", lat=15.5, contract_status="Ongoing"), record("P-3", lat=16.5),
+               record("P-4", lat=17.5)]
+    incoming = [record("P-1", retrieved="2026-02-01"), record("P-2", lat=15.5, contract_status="Completed"),
+                record("P-3", lat=16.6), record("P-5", lat=18.5)]
+    report = compare(current, incoming)
+    assert (report["added"], report["unchanged"], report["not_in_export"]) == (["P-5"], 1, ["P-4"])
+    assert [(c["contract_id"], c["pin_moved"]) for c in report["changed"]] == [("P-3", True), ("P-2", False)]
+    assert report["changed"][1]["fields"] == {"contract_status": ["Ongoing", "Completed"]}
+    assert report["older"] == report["flagged"] == []
+
+
+@pytest.mark.parametrize("retrieved,older", [("2025-12-31", True), ("2026-01-01", False), ("2026-01-02", False)])
+def test_compare_flags_an_older_export(retrieved, older):
+    report = compare([record("P-1")], [record("P-1", retrieved=retrieved)])
+    assert report["older"] == (["P-1"] if older else [])
+
+
+def test_compare_flags_but_keeps_a_new_code_with_a_known_name_or_pin():
+    current = [record("P-1", name="Synthetic Road")]
+    incoming = [record("P-1", name="Synthetic Road"), record("P-2", name="SYNTHETIC ROAD", lat=15.5),
+                record("P-3"), record("P-4", lat=None, lon=None), record("P-5", lat=None, lon=None)]
+    report = compare(current, incoming)
+    assert report["added"] == ["P-2", "P-3", "P-4", "P-5"]
+    assert report["flagged"] == [
+        {"contract_id": "P-2", "same_name": ["P-1"]},
+        {"contract_id": "P-3", "same_pin": ["P-1"]},
+    ]
+
+
+def test_a_second_import_reports_its_changes(tmp_path, capsys):
+    changes = tmp_path / "out" / "seed.changes.json"
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir(), second.mkdir()
+    run(tmp_path, export(first, [project("P-1")], [component("P-1", 14.5, 120.8)]))
+    assert "Compared with" not in capsys.readouterr().err and not changes.exists()
+
+    _, projects = run(tmp_path, export(second, [project("P-1")], [component("P-1", 14.6, 120.8)]))
+    assert "1 changed (1 with a moved pin)" in capsys.readouterr().err
+    assert projects[0]["latitude"] == 14.6
+    assert json.loads(changes.read_text(encoding="utf-8"))["changed"][0]["fields"] == {"latitude": [14.5, 14.6]}
+
+
+def test_an_unreadable_previous_seed_does_not_stop_the_import(tmp_path, capsys):
+    output = tmp_path / "out" / "seed.json"
+    output.parent.mkdir()
+    output.write_text("not json", encoding="utf-8")
+    code, projects = run(tmp_path, export(tmp_path, [project("P-1")], [component("P-1", 14.5, 120.8)]))
+    assert code == 0 and projects[0]["contract_id"] == "P-1"
+    assert "changes are not listed" in capsys.readouterr().err

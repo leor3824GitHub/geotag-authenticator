@@ -413,6 +413,12 @@
   </section>
   </section>
 
+  <section id="account" hidden>
+    <h1 tabindex="-1" data-t>Your account</h1>
+    <p data-t>Only people who upload or review project data need an account. Checking photos and taking them never does.</p>
+    <div id="profile"></div>
+  </section>
+
   <section id="projects" hidden>
     <h1 tabindex="-1" data-t>Find a project</h1>
     <form id="search" role="search">
@@ -638,6 +644,24 @@ const FIL = {
   "Closely resembles an earlier capture.": "Kahawig na kahawig ng mas naunang capture.",
   "From {source}": "Mula sa {source}",
   "Cost of the whole contract": "Halaga ng buong contract",
+  "Your account": "Ang account mo",
+  "Only people who upload or review project data need an account. Checking photos and taking them never does.": "Kailangan lang ng account ng mga nag-a-upload o nagre-review ng project data. Hindi ito kailangan sa pag-check o pagkuha ng photo.",
+  "Loading your account…": "Nilo-load ang account mo…",
+  "Saving your changes…": "Sine-save ang mga binago mo…",
+  "Your changes are saved.": "Na-save na ang mga binago mo.",
+  "Sign in with {provider}": "Mag-sign in gamit ang {provider}",
+  "Sign out": "Mag-sign out",
+  "Sign-in is not set up on this server.": "Hindi naka-set up ang sign-in sa server na ito.",
+  "Sign-in was cancelled.": "Kinansela ang sign-in.",
+  "Sign-in did not work. Try again.": "Hindi gumana ang sign-in. Subukan ulit.",
+  "This server keeps only your account ID and the name you choose. It does not get your password, email or contacts.": "Account ID mo at ang pinili mong pangalan lang ang itinatago ng server na ito. Hindi nito nakukuha ang password, email o contacts mo.",
+  "Signed in with {provider}.": "Naka-sign in gamit ang {provider}.",
+  "Account ID {id}, which only you can see here": "Account ID {id}, na ikaw lang ang nakakakita rito",
+  "You are a maintainer of this server.": "Maintainer ka ng server na ito.",
+  "Public name": "Pampublikong pangalan",
+  "Save": "I-save",
+  "Remove name": "Alisin ang pangalan",
+  "Everyone will see this name beside project data you upload. It does not have to be your real name.": "Makikita ng lahat ang pangalang ito sa tabi ng project data na ia-upload mo. Hindi kailangang tunay mong pangalan ito.",
   "Image file is too large.": "Masyadong malaki ang image file.",
   "Image has too many pixels.": "Masyadong malaki ang sukat ng image (sobra sa pixels).",
   "File is not a readable JPEG, PNG or WebP image.": "Hindi mabasa ang file bilang JPEG, PNG o WebP na image."
@@ -1412,12 +1436,60 @@ function lookUp(code) {
 }
 
 // Accept codes typed in lower case or without hyphens.
+const PROBLEMS = { cancelled: "Sign-in was cancelled.", failed: "Sign-in did not work. Try again." };
+function openAccount() {
+  const problem = PROBLEMS[new URLSearchParams(location.search).get("problem")];
+  run("Loading your account…", () => api("/v1/me"), (me) => showAccount(me, problem));
+}
+function showAccount({ account, sign_in: ways }, problem) {
+  if (!account) {
+    $("profile").replaceChildren(
+      ...problem ? [el("p", { role: "alert" }, t(problem))] : [],
+      ...ways.length
+        ? [el("p", { className: "note" }, t("This server keeps only your account ID and the name you choose. It does not get your password, email or contacts.")),
+          el("div", { className: "actions" }, ...ways.map(({ label, url }) =>
+            button(t("Sign in with {provider}", { provider: label }), () => location.assign(url))))]
+        : [el("p", {}, t("Sign-in is not set up on this server."))],
+    );
+    return;
+  }
+  const send = (path, method, body) => async () => {
+    say("Saving your changes…");
+    try {
+      await api(path, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body()) });
+      if ($("account").hidden) return;
+      history.replaceState(null, "", "/account");
+      await run("Loading your account…", () => api("/v1/me"), showAccount);
+      if (body) say("Your changes are saved.");
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const name = el("input", { id: "public-name", maxLength: 40, autocomplete: "off", value: account.public_name ?? account.username ?? "" });
+  const form = el("form", {}, el("label", { htmlFor: name.id }, t("Public name")),
+    el("div", { className: "row" }, name, el("button", {}, t("Save"))));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (name.value.trim()) send("/v1/me/name", "PUT", () => ({ public_name: name.value }))();
+  });
+  $("profile").replaceChildren(
+    el("p", {}, t("Signed in with {provider}.", { provider: account.provider })),
+    el("p", { className: "note" }, t("Account ID {id}, which only you can see here", { id: account.id })),
+    ...account.is_maintainer ? [el("p", {}, t("You are a maintainer of this server."))] : [],
+    form,
+    el("p", { className: "note" }, t("Everyone will see this name beside project data you upload. It does not have to be your real name.")),
+    el("div", { className: "actions" },
+      ...account.public_name ? [button(t("Remove name"), send("/v1/me/name", "PUT", () => ({ public_name: null })))] : [],
+      button(t("Sign out"), send("/auth/logout", "POST"))),
+  );
+}
+
 function tidyCode(text) {
   const plain = text.toUpperCase().replace(/[^0-9A-Z]/g, "");
   return /^VT.{6}$/.test(plain) ? `VT-${plain.slice(2, 6)}-${plain.slice(6)}` : text.trim().toUpperCase();
 }
 
-// Shows one of "check", "projects" or "project", and drops whatever the last one was loading.
+// Shows one of "check", "projects", "project" or "account", and drops whatever the last one was loading.
 function setView(view) {
   if (map && !$("projects").hidden) {
     left = { query: String(filterParams()), area, center: map.getCenter(), zoom: map.getZoom() };
@@ -1432,17 +1504,19 @@ function setView(view) {
   clearTimeout(typing);
   $("check").hidden = view !== "check";
   $("projects").hidden = view !== "projects";
+  $("account").hidden = view !== "account";
+  $("profile").replaceChildren();
   $("found").hidden = true;
   $("result").hidden = true;
   say("");
   $("code").value = "";
-  document.body.classList.toggle("browsing", view !== "check");
+  document.body.classList.toggle("browsing", view.startsWith("project"));
   document.body.classList.toggle("finding", view === "projects");
   setSheet(false);
   setFilterPanel(false);
-  setTitle(view === "check" ? "" : "Find a project");
+  setTitle({ check: "", account: "Your account" }[view] ?? "Find a project");
   for (const link of document.querySelectorAll("[data-nav]")) {
-    if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
+    if (view.startsWith(link.dataset.nav === "check" ? "check" : "project")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
@@ -1465,6 +1539,11 @@ function openFromUrl() {
     area = back?.area ?? null;
     if (back) quietly(() => map.setView(back.center, back.zoom, { animate: false }));
     return search({ fit: !back });
+  }
+  if (location.pathname === "/account") {
+    setView("account");
+    drawMap(null);
+    return openAccount();
   }
   setView("check");
   if (id) return lookUp(tidyCode(decode(id)));

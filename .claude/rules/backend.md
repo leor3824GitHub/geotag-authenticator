@@ -14,6 +14,7 @@ paths:
 | `manifest.py` | Manifest format, canonical JSON, signature checks |
 | `imaging.py` | Decoding and hashing images |
 | `attestation.py` | `Attestor` implementations |
+| `signin.py` | Sign-in with GitHub and Google, sessions, and the check that a request came from our own page |
 | `config.py` | Settings. Add an environment variable only when deployments need to differ. |
 
 ## Requests

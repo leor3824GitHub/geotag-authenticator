@@ -128,3 +128,39 @@ test.describe('in Filipino on a very small phone', () => {
     }
   });
 });
+
+test.describe('the account page', () => {
+  const ways = [{ label: 'GitHub', url: 'http://localhost:8031/auth/github/login' }];
+  const answer = (page: Page, account: object | null, sign_in: object[] = ways) =>
+    page.route('**/v1/me', (route) => route.fulfill({ json: { sign_in, account } }));
+
+  test('offers sign-in, and says when it did not work', async ({ page }) => {
+    await answer(page, null);
+    await page.goto('/account?problem=cancelled');
+    await expect(page.getByRole('alert')).toHaveText('Sign-in was cancelled.');
+    await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
+    await page.locator('#lang').click();
+    await expect(page.getByRole('button', { name: 'Mag-sign in gamit ang GitHub' })).toBeVisible();
+  });
+
+  test('says when sign-in is not set up', async ({ page }) => {
+    await answer(page, null, []);
+    await page.goto('/account');
+    await expect(page.getByText('Sign-in is not set up on this server.')).toBeVisible();
+  });
+
+  test('saves the public name, starting from the username', async ({ page }) => {
+    await answer(page, { id: 'github:1', provider: 'GitHub', username: 'synthetic-user', public_name: null, is_maintainer: false });
+    let sent;
+    await page.route('**/v1/me/name', (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/account');
+    await expect(page.getByLabel('Public name')).toHaveValue('synthetic-user');
+    await page.getByLabel('Public name').fill('Other name');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#busy')).toHaveText('Your changes are saved.');
+    expect(sent).toEqual({ public_name: 'Other name' });
+  });
+});

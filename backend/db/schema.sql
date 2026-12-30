@@ -87,3 +87,58 @@ CREATE TABLE IF NOT EXISTS captures (
 );
 CREATE INDEX IF NOT EXISTS captures_contract_id ON captures (contract_id);
 CREATE INDEX IF NOT EXISTS captures_image_sha256 ON captures (image_sha256);
+
+-- The seed file loaded last. A restart with the same file must not overwrite approved uploads.
+CREATE TABLE IF NOT EXISTS seed_state (
+    only_row  boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+    digest    text NOT NULL
+);
+
+-- People who sign in to upload or review project data. Capturing never needs an account.
+CREATE TABLE IF NOT EXISTS accounts (
+    id                   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    provider             text NOT NULL,
+    provider_account_id  text NOT NULL,  -- the provider's permanent ID, because names can change; never public
+    public_name          text,  -- shown in the public log; NULL once removed on request
+    name_is_username     boolean NOT NULL DEFAULT false,  -- the provider confirmed the name, so nobody else can claim it
+    created_at           timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (provider, provider_account_id)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_sha256  text PRIMARY KEY,  -- never the token itself, which would let a reader of this table sign in
+    account_id    bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
+    username      text,  -- at the provider, to suggest as the public name
+    expires_at    timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS uploads (
+    id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    uploaded_by       bigint NOT NULL REFERENCES accounts,
+    uploaded_at       timestamptz NOT NULL DEFAULT now(),
+    file_sha256       text NOT NULL,
+    source_retrieved  date,  -- the export date
+    state             text NOT NULL DEFAULT 'PENDING' CHECK (state IN ('PENDING', 'APPROVED', 'REJECTED', 'UNDONE')),
+    reviewed_by       bigint REFERENCES accounts,
+    reviewed_at       timestamptz,
+    review_reason     text,
+    undone_by         bigint REFERENCES accounts,
+    undone_at         timestamptz,
+    CONSTRAINT uploads_reviewed CHECK (
+        (state <> 'PENDING') = (reviewed_by IS NOT NULL) AND (reviewed_by IS NULL) = (reviewed_at IS NULL)),
+    CONSTRAINT uploads_undone CHECK (
+        (state = 'UNDONE') = (undone_by IS NOT NULL) AND (undone_by IS NULL) = (undone_at IS NULL)),
+    CONSTRAINT uploads_rejected_with_reason CHECK (state <> 'REJECTED' OR review_reason IS NOT NULL)
+);
+-- The same file can be tried again only after it was rejected or undone.
+CREATE UNIQUE INDEX IF NOT EXISTS uploads_active_file ON uploads (file_sha256) WHERE state IN ('PENDING', 'APPROVED');
+
+CREATE TABLE IF NOT EXISTS upload_changes (
+    upload_id    bigint NOT NULL REFERENCES uploads ON DELETE CASCADE,
+    contract_id  text NOT NULL,  -- no reference: an added project does not exist until approval
+    old_values   jsonb,  -- NULL for an added project
+    new_values   jsonb NOT NULL,
+    flags        text[] NOT NULL DEFAULT '{}',
+    PRIMARY KEY (upload_id, contract_id)
+);
+CREATE INDEX IF NOT EXISTS upload_changes_contract_id ON upload_changes (contract_id);

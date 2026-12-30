@@ -8,7 +8,7 @@ Full design: [geotag_authenticator_project_blueprint.md](geotag_authenticator_pr
 
 As of 2026-12-30 the backend MVP (`backend/`), web verifier (`web/index.html`, served by the backend at `/`, `/v/{code}`, `/projects` and `/projects/{contract_id}`), Android capture app (`mobile/`, see its README) and `SECURITY.md` exist. There is no iOS build, although the blueprint marks it "Created". Real project data comes only from a hand-downloaded Project DIME export, converted by `backend/tools/import_dime.py` into the git-ignored `data/` folder; contractor names are left out on purpose, because some can identify a person, and contract cost is for the whole contract, so never add it up; each project carries `source_name` and `source_retrieved` for attribution. Check the disk before relying on a file, and update this section as code lands.
 
-Backend gaps: only `ATTESTATION_MODE=dev` is implemented, so no real capture can reach `PASS` or count toward consensus yet, Play Integrity is not built in the app either, and there is no rate limiting.
+Backend gaps: only `ATTESTATION_MODE=dev` is implemented, so no real capture can reach `PASS` or count toward consensus yet, Play Integrity is not built in the app either, and there is no rate limiting. Web upload of DIME exports is planned in `dime_upload_plan.md`: its tables and sign-in (`backend/signin.py`, `/account`) exist, but there is no upload endpoint or page yet.
 
 ## Stack
 
@@ -47,6 +47,9 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 | `POST /v1/captures` | Accepts image, manifest, signature, nonce, attestation token; returns `verification_code` and `/v/{code}` URL |
 | `GET /v1/verify/{verification_code}` | Looks up a signed capture |
 | `POST /v1/verify/image` | Checks an uploaded photo by SHA-256, then pHash |
+| `GET /v1/me` | Ways to sign in, and the signed-in account |
+| `PUT /v1/me/name` | Sets or removes the account's public name |
+| `GET /auth/{provider}/login`, `GET /auth/{provider}/callback`, `POST /auth/logout` | Sign-in with `github` or `google`, only for uploading or reviewing project data. Routes that change something must use `same_origin` |
 
 - The manifest is canonical JSON containing coordinates, accuracy radius, mock-GPS flag, timestamp and image SHA-256. Client and server must serialize it identically; cover this with shared test vectors.
 - The project list, map and filter counts share the filters `q`, `region`, `province`, `city`, `infra_type`, `contract_status`, `has_photos` and `located` (`store.Filters`). The value `none` means the source leaves the field blank. The web page keeps filters in its URL, but never the map position or the person's location.

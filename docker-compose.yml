@@ -25,6 +25,12 @@ services:
       <<: *db-env
       ATTESTATION_MODE: dev
       PUBLIC_BASE_URL: http://localhost:8000
+      # Optional sign-in. Set these in .env, which git ignores.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MAINTAINERS: ${MAINTAINERS:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
