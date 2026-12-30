@@ -1,6 +1,8 @@
 import pytest
+from conftest import Device
 
 FLOOD, ROAD = "SAMPLE-0001", "SAMPLE-0002"
+FLOOD_CONTRACT = "26XX0001"
 
 
 def ids(response):
@@ -11,6 +13,7 @@ def ids(response):
 @pytest.mark.parametrize("q, expected", [
     ("", [ROAD, FLOOD]),  # by name
     ("sample-0001", [FLOOD]),
+    ("26xx00", [FLOOD]),
     ("ROAD market", [ROAD]),  # any case and order
     ("road flood", []),  # every word must match
     ("%", []),
@@ -69,3 +72,85 @@ def test_source_attribution_is_returned_and_optional(client, submit):
 
     capture = submit(contract_id=FLOOD).json()["capture"]
     assert (capture["source_name"], capture["source_retrieved"]) == ("Synthetic test source", "2026-01-15")
+
+
+# Project codes and contract IDs
+
+@pytest.fixture
+def shared_contract(client, db):
+    db.execute("UPDATE projects SET source_contract_id = %s WHERE contract_id = %s", (FLOOD_CONTRACT, ROAD))
+    yield
+    db.execute("UPDATE projects SET source_contract_id = NULL WHERE contract_id = %s", (ROAD,))
+
+
+@pytest.mark.parametrize("either_id, expected", [
+    (FLOOD, [FLOOD]), ("sample-0001", [FLOOD]), (FLOOD_CONTRACT, [FLOOD]), ("26xx0001", [FLOOD]),
+    ("26XX000", []), ("NOPE", []),
+])
+def test_lookup_by_either_id(client, either_id, expected):
+    assert ids(client.get("/v1/projects", params={"id": either_id})) == expected
+
+
+def test_lookup_lists_every_project_of_a_shared_contract(client, shared_contract):
+    assert ids(client.get("/v1/projects", params={"id": FLOOD_CONTRACT})) == [ROAD, FLOOD]
+    assert ids(client.get("/v1/projects", params={"id": FLOOD})) == [FLOOD]
+
+
+def test_malformed_id_is_refused(client):
+    assert client.get("/v1/projects", params={"id": "a b"}).status_code == 422
+
+
+def test_responses_name_the_contract(client, submit):
+    assert client.get(f"/v1/projects/{FLOOD}").json()["source_contract_id"] == FLOOD_CONTRACT
+    assert client.get(f"/v1/projects/{ROAD}").json()["source_contract_id"] is None
+    assert submit(contract_id=FLOOD).json()["capture"]["source_contract_id"] == FLOOD_CONTRACT
+
+
+# Source details, and projects without a pin
+
+def test_contract_details_are_on_the_project_page_only(client):
+    project = client.get(f"/v1/projects/{FLOOD}").json()
+    assert (project["contract_cost"], project["contract_status"], project["status_as_of"]) == (
+        1234567.89, "Ongoing", "2026-01-10")
+    assert (project["cities"], project["target_end"]) == (["SAMPLE TOWN"], "2026-06-30")
+    assert client.get(f"/v1/projects/{ROAD}").json()["contract_cost"] is None  # optional in seed files
+    for listed in client.get("/v1/projects").json()["projects"]:
+        assert not {"contract_cost", "contract_status"} & set(listed)
+    assert "contractor" not in project
+
+
+def test_project_page_lists_the_others_on_its_contract(client, shared_contract):
+    others = client.get(f"/v1/projects/{FLOOD}").json()["shares_contract_with"]
+    assert [p["contract_id"] for p in others] == [ROAD]
+
+
+def test_projects_without_a_contract_id_share_nothing(client):
+    assert client.get(f"/v1/projects/{ROAD}").json()["shares_contract_with"] == []
+
+
+@pytest.fixture
+def no_pin(client, db):
+    row = db.execute("SELECT location::text FROM projects WHERE contract_id = %s", (FLOOD,)).fetchone()
+    db.execute("UPDATE projects SET location = NULL, location_note = 'no_coordinates' WHERE contract_id = %s", (FLOOD,))
+    yield
+    db.execute("UPDATE projects SET location = %s::geography, location_note = NULL WHERE contract_id = %s", (*row, FLOOD))
+
+
+def test_project_without_a_pin_is_listed_last_by_distance(client, no_pin):
+    found = client.get("/v1/projects", params={"lat": 14.5, "lon": 120.8})
+    assert ids(found) == [ROAD, FLOOD]
+    assert (found.json()["projects"][1]["latitude"], found.json()["projects"][1]["location_note"]) == (
+        None, "no_coordinates")
+
+
+@pytest.mark.parametrize("report, status", [("matches_claim", "CORROBORATED"), ("no_project", "DISCREPANCY_FLAGGED")])
+def test_captures_without_a_pin_are_stored_but_never_count(client, submit, db, request, report, status):
+    for _ in range(3):
+        assert submit(Device(), contract_id=FLOOD, report=report).status_code == 201
+    db.execute("UPDATE captures SET received_at = received_at - interval '2 days' WHERE id = (SELECT min(id) FROM captures)")
+    assert client.get(f"/v1/projects/{FLOOD}").json()["consensus"]["status"] == status  # with a pin, they count
+    request.getfixturevalue("no_pin")
+    project = client.get(f"/v1/projects/{FLOOD}").json()
+    assert (project["capture_count"], project["consensus"]["status"]) == (3, None)
+    capture = submit(contract_id=FLOOD).json()["capture"]
+    assert (capture["within_geofence"], capture["distance_m"], capture["claimed_latitude"]) == (None, None, None)

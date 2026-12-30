@@ -7,12 +7,20 @@ the output under data/, which git ignores. Upstream terms apply, so never commit
 
 The input is the export ZIP, or a folder holding its three CSV files:
   main-projects.csv        Project Code, Title
-  project-components.csv   Project ID, Contract ID, Start Latitude, Start Longitude
-  contracts.csv            Contract ID, Implementing Office
+  project-components.csv   Project ID, Contract ID, Start Latitude, Start Longitude, Infra Type, Region,
+                           Province, Legislative District, Municipality/City
+  contracts.csv            Contract ID, Implementing Office, Contract Status, As of Date, Contract Cost,
+                           target and actual dates
+
+Contractor names are left out on purpose, because some can identify a person. The export's allotment,
+obligation and disbursement are left out because they are always 0.00.
+
+The project code becomes contract_id, and the contract ID becomes source_contract_id. Lookups accept
+either, so an ID that is both stops the import.
 
 A project's pin is the centre of its components' start points. Its geofence is --geofence-m, widened
-to reach its farthest component, up to --max-geofence-m. Projects without coordinates, or whose
-components lie further apart than that, are skipped and counted. Each project credits Project DIME
+to reach its farthest component, up to --max-geofence-m. Projects without usable
+coordinates, or whose components lie further apart than that, get no pin and a location_note. Each project credits Project DIME
 and the export date, which the web verifier shows next to the source link.
 """
 
@@ -25,7 +33,7 @@ import re
 import sys
 import zipfile
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 FILES = {"main": "main-projects.csv", "components": "project-components.csv", "contracts": "contracts.csv"}
@@ -75,6 +83,27 @@ def parse_float(value: str | None) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def parse_date(value: str | None) -> str | None:
+    """ISO form of a date such as 'July 9, 2026'."""
+    try:
+        return datetime.strptime(clean(value), "%B %d, %Y").date().isoformat()
+    except ValueError:
+        return None
+
+
+def contract_details(row: dict) -> dict:
+    cost = parse_float(row.get("Contract Cost"))
+    return {
+        "contract_status": clean(row.get("Contract Status")) or None,
+        "status_as_of": parse_date(row.get("As of Date")),
+        "contract_cost": cost if cost and cost > 0 else None,
+        "target_start": parse_date(row.get("Target Start Date")),
+        "target_end": parse_date(row.get("Target End Date")),
+        "actual_start": parse_date(row.get("Actual Start Date")),
+        "actual_end": parse_date(row.get("Actual End Date")),
+    }
+
+
 def in_philippines(lat: float, lon: float) -> bool:
     return LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]
 
@@ -92,16 +121,25 @@ def clean(value: str | None) -> str:
 
 def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str,
             retrieved: date | None):
-    """Seed projects and a Counter of skip reasons."""
+    """Seed projects, a Counter of skip reasons and a Counter of location notes."""
+    contracts = {clean(r.get("Contract ID")): r for r in tables["contracts"]}
     offices = {clean(r.get("Contract ID")): clean(r.get("Implementing Office")) for r in tables["contracts"]}
     points, agencies, bad_points = defaultdict(list), defaultdict(set), Counter()
+    contract_ids, places, unplaced = defaultdict(set), defaultdict(lambda: defaultdict(set)), Counter()
     for row in tables["components"]:
         project_id = clean(row.get("Project ID"))
-        office = offices.get(clean(row.get("Contract ID")))
+        source_contract_id = clean(row.get("Contract ID"))
+        if source_contract_id:
+            contract_ids[project_id].add(source_contract_id)
+        office = offices.get(source_contract_id)
         if office:
             agencies[project_id].add(office)
+        for column in ("Region", "Province", "Legislative District", "Municipality/City", "Infra Type"):
+            if value := clean(row.get(column)):
+                places[project_id][column].add(value)
         lat, lon = parse_float(row.get("Start Latitude")), parse_float(row.get("Start Longitude"))
         if lat is None or lon is None:
+            unplaced[project_id] += 1
             continue
         if not in_philippines(lat, lon):
             if not in_philippines(lon, lat):
@@ -110,7 +148,11 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
             lat, lon = lon, lat  # columns swapped; the Philippine ranges do not overlap
         points[project_id].append((lat, lon))
 
-    projects, skipped, seen = [], Counter(), set()
+    codes = {clean(r.get("Project Code")).upper() for r in tables["main"]}
+    if both := sorted({c for ids in contract_ids.values() for c in ids if c.upper() in codes}):
+        raise SystemExit(f"Used as both a project code and a contract ID: {', '.join(both[:5])}")
+
+    projects, skipped, notes, seen = [], Counter(), Counter(), set()
     for row in tables["main"]:
         contract_id, name = clean(row.get("Project Code")), clean(row.get("Title"))
         if not contract_id:
@@ -124,28 +166,43 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
             skipped["no title"] += 1
             continue
         pts = points.get(contract_id)
+        centre, reach, note = (None, None), 0.0, None
         if not pts:
-            reason = "coordinates outside the Philippines" if bad_points[contract_id] else "no coordinates"
-            skipped[reason] += 1
-            continue
-        centre = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
-        reach = max(distance_m(centre, p) for p in pts)
-        if reach > max_geofence_m:
-            skipped[f"components more than {max_geofence_m:g} m from their centre"] += 1
-            continue
+            note = "outside_country" if bad_points[contract_id] else "no_coordinates"
+        else:
+            centre = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+            reach = max(distance_m(centre, p) for p in pts)
+            if reach > max_geofence_m:
+                centre, reach, note = (None, None), 0.0, "spread_out"
+            elif unplaced[contract_id] or bad_points[contract_id]:
+                note = "partial"
+        if note:
+            notes[note] += 1
+        # With several contracts, no single ID or cost stands for the project.
+        ids, place = contract_ids[contract_id], places[contract_id]
+        contract = min(ids) if len(ids) == 1 else None
+        joined = {c: "; ".join(sorted(place[c])) or None for c in ("Region", "Province", "Legislative District")}
         agency = sorted(agencies[contract_id])
         projects.append({
             "contract_id": contract_id,
+            "source_contract_id": contract,
             "name": name,
             "agency": "; ".join(agency) or DEFAULT_AGENCY,
-            "latitude": round(centre[0], 7),
-            "longitude": round(centre[1], 7),
+            "latitude": None if centre[0] is None else round(centre[0], 7),
+            "longitude": None if centre[1] is None else round(centre[1], 7),
+            "location_note": note,
             "geofence_m": float(max(geofence_m, math.ceil(reach))),
+            "region": joined["Region"],
+            "province": joined["Province"],
+            "district": joined["Legislative District"],
+            "cities": sorted(place["Municipality/City"]),
+            "infra_types": sorted(place["Infra Type"]),
+            **contract_details(contracts.get(contract, {})),
             "source_url": source_url.format(contract_id=contract_id),
             "source_name": SOURCE_NAME,
             "source_retrieved": retrieved.isoformat() if retrieved else None,
         })
-    return projects, skipped
+    return projects, skipped, notes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -155,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--geofence-m", type=float, default=DEFAULT_GEOFENCE_M,
                         help="smallest geofence radius (default %(default)g)")
     parser.add_argument("--max-geofence-m", type=float, default=DEFAULT_MAX_GEOFENCE_M,
-                        help="skip projects whose components need a wider geofence (default %(default)g)")
+                        help="give no pin to projects whose components need a wider geofence (default %(default)g)")
     parser.add_argument("--source-url", default=DEFAULT_SOURCE_URL,
                         help="attribution link per project; {contract_id} is replaced (default: %(default)s)")
     parser.add_argument("--retrieved", type=date.fromisoformat,
@@ -168,7 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--source-url must contain {contract_id}")
 
     tables = read_export(args.export)
-    projects, skipped = convert(
+    projects, skipped, notes = convert(
         tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
         retrieved=args.retrieved or tables["exported"],
     )
@@ -179,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Wrote {len(projects)} of {len(tables['main'])} projects to {args.output}", file=sys.stderr)
     for reason, count in skipped.most_common():
         print(f"  skipped {count}: {reason}", file=sys.stderr)
+    for note, count in notes.most_common():
+        print(f"  location note on {count}: {note}", file=sys.stderr)
     return 0 if projects else 1
 
 

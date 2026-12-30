@@ -39,6 +39,8 @@ const filipino = {
       'Letra, numero, tuldok, gitling (-) at underscore (_) lang ang puwede.',
   'No project has this contract ID. Check it, or leave it blank.':
       'Walang project na may ganitong contract ID. I-check ito, o iwanang blangko.',
+  'This contract covers several projects. Choose the one you are at.':
+      'Maraming project ang sakop ng contract na ito. Piliin kung nasaan ka.',
   'Open camera': 'Buksan ang camera',
   'Your captures': 'Mga kuha mo',
   'Sending…': 'Ipinapadala…',
@@ -95,6 +97,8 @@ const filipino = {
   'The server did not accept this capture. The app may need an update.':
       'Hindi tinanggap ng server ang capture na ito. Baka kailangang i-update ang app.',
   'No cached project has this contract ID.': 'Walang project sa listahan na may ganitong contract ID.',
+  'This contract covers several projects. Use the project code instead.':
+      'Maraming project ang sakop ng contract na ito. Gamitin ang project code.',
   'GPS accuracy must be 50 m or better.': 'Dapat ay 50 m o mas mababa ang GPS accuracy.',
   'Capture time is in the future.': 'Mas huli sa kasalukuyang oras ang oras ng capture. I-check ang oras ng phone mo.',
   'Capture time is before the nonce was issued.':

@@ -14,7 +14,7 @@ CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no look-alikes such as 0/O a
 SETUP_LOCK, CAPTURE_LOCK = 7401, 7402
 
 CAPTURE_SELECT = """
-    SELECT c.verification_code, c.contract_id, c.capture_mode, c.captured_at, c.received_at,
+    SELECT c.verification_code, c.contract_id, p.source_contract_id, c.capture_mode, c.captured_at, c.received_at,
            ST_Y(c.location::geometry) AS latitude, ST_X(c.location::geometry) AS longitude,
            c.accuracy_m, c.is_mock_location, c.attestation_status, c.report, c.image_sha256,
            d.verification_code AS duplicate_of, c.duplicate_hamming,
@@ -27,65 +27,93 @@ CAPTURE_SELECT = """
     LEFT JOIN captures d ON d.id = c.duplicate_of
 """
 
+PROJECT_FIELDS = """
+    contract_id, source_contract_id, name, agency, ST_Y(location::geometry) AS latitude,
+    ST_X(location::geometry) AS longitude, location_note, geofence_m, region, province, district, cities,
+    infra_types, source_url, source_name, source_retrieved,
+    (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
+"""
+# Shown on the project page only, where there is room to explain them.
+CONTRACT_FIELDS = """
+    contract_status, status_as_of, contract_cost, target_start, target_end, actual_start, actual_end
+"""
+SEED_DEFAULTS = {
+    "source_contract_id": None, "source_name": None, "source_retrieved": None, "location_note": None,
+    "region": None, "province": None, "district": None, "cities": [], "infra_types": [],
+    "contract_status": None, "status_as_of": None, "contract_cost": None,
+    "target_start": None, "target_end": None, "actual_start": None, "actual_end": None,
+}
+
+# Either ID of a project, in any case.
+HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id) = upper(%(id)s::text))"
+
 
 def set_up(conn: Connection, seed_file: str) -> None:
     """Apply the schema and refresh the project cache from the seed file (a path relative to backend/)."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
-    # Attribution fields are optional in seed files.
-    projects = [
-        {"source_name": None, "source_retrieved": None, **p}
-        for p in json.loads((HERE / seed_file).read_text(encoding="utf-8"))
-    ]
+    projects = [{**SEED_DEFAULTS, **p} for p in json.loads((HERE / seed_file).read_text(encoding="utf-8"))]
+    # Column names come from the constant above, never from the seed file.
+    names = ", ".join(SEED_DEFAULTS)
+    values = ", ".join(f"%({name})s" for name in SEED_DEFAULTS)
+    updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in SEED_DEFAULTS)
     with conn.cursor() as cur:
         cur.executemany(
-            """
-            INSERT INTO projects (contract_id, name, agency, location, geofence_m, source_url,
-                                  source_name, source_retrieved)
+            f"""
+            INSERT INTO projects (contract_id, name, agency, location, geofence_m, source_url, {names})
             VALUES (%(contract_id)s, %(name)s, %(agency)s,
-                    ST_Point(%(longitude)s, %(latitude)s, 4326)::geography, %(geofence_m)s, %(source_url)s,
-                    %(source_name)s, %(source_retrieved)s)
+                    ST_Point(%(longitude)s::float8, %(latitude)s::float8, 4326)::geography, %(geofence_m)s,
+                    %(source_url)s, {values})
             ON CONFLICT (contract_id) DO UPDATE SET
                 name = EXCLUDED.name, agency = EXCLUDED.agency, location = EXCLUDED.location,
-                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url,
-                source_name = EXCLUDED.source_name, source_retrieved = EXCLUDED.source_retrieved
+                geofence_m = EXCLUDED.geofence_m, source_url = EXCLUDED.source_url, {updates}
             """,
             projects,
         )
 
 
-def project_exists(conn: Connection, contract_id: str) -> bool:
-    return conn.execute("SELECT 1 FROM projects WHERE contract_id = %s", (contract_id,)).fetchone() is not None
+def find_project_codes(conn: Connection, either_id: str) -> list[str]:
+    """Projects with this project code or contract ID. An exact project code stands for that project alone."""
+    rows = conn.execute(f"SELECT contract_id FROM projects WHERE {HAS_ID} ORDER BY contract_id", {"id": either_id})
+    codes = [row["contract_id"] for row in rows]
+    return [either_id] if either_id in codes else codes
 
 
 def get_project(conn: Connection, contract_id: str, tz: str) -> dict | None:
     project = conn.execute(
-        """
-        SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude,
-               ST_X(location::geometry) AS longitude, geofence_m, source_url, source_name, source_retrieved,
-               (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
-        FROM projects p WHERE contract_id = %s
-        """,
-        (contract_id,),
+        f"SELECT {PROJECT_FIELDS}, {CONTRACT_FIELDS} FROM projects p WHERE contract_id = %s", (contract_id,)
     ).fetchone()
     if project:
+        project["shares_contract_with"] = conn.execute(
+            """
+            SELECT contract_id, name FROM projects
+            WHERE upper(source_contract_id) = upper(%s::text) AND contract_id <> %s ORDER BY contract_id
+            """,
+            (project["source_contract_id"], contract_id),
+        ).fetchall()
         project["consensus"] = get_consensus(conn, contract_id, tz)
     return project
 
 
 def search_projects(
-    conn: Connection, words: list[str], lat: float | None, lon: float | None, limit: int
+    conn: Connection, words: list[str], either_id: str | None, lat: float | None, lon: float | None, limit: int
 ) -> dict:
-    """Projects containing every word, nearest first when a location is given, otherwise by name."""
+    """Projects containing every word, and with the ID if given. Nearest first when a location is given, or by name.
+
+    Projects without a location come last when sorting by distance.
+    """
     escaped = [w.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_") for w in words]
-    params = {"patterns": [f"%{w}%" for w in escaped], "lat": lat, "lon": lon, "limit": limit}
-    matches = "FROM projects p WHERE concat_ws(' ', contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])"
+    params = {"patterns": [f"%{w}%" for w in escaped], "id": either_id, "lat": lat, "lon": lon, "limit": limit}
+    matches = """
+        FROM projects p
+        WHERE concat_ws(' ', contract_id, source_contract_id, name, agency) ILIKE ALL(%(patterns)s::text[])
+    """
+    if either_id is not None:
+        matches += f" AND {HAS_ID}"
     total = conn.execute(f"SELECT count(*) AS total {matches}", params).fetchone()["total"]
     projects = conn.execute(
         f"""
-        SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude,
-               ST_X(location::geometry) AS longitude, geofence_m, source_url, source_name, source_retrieved,
-               (SELECT count(*) FROM captures WHERE contract_id = p.contract_id) AS capture_count
+        SELECT {PROJECT_FIELDS}
         {matches}
         ORDER BY ST_Distance(location, ST_Point(%(lon)s::float8, %(lat)s::float8, 4326)::geography),
                  name, contract_id
@@ -139,7 +167,7 @@ def create_challenge(conn: Connection, device_id_hash: str, contract_id: str | N
     ).fetchone()
 
 
-def consume_nonce(conn: Connection, manifest: Manifest) -> dict | None:
+def consume_nonce(conn: Connection, manifest: Manifest, project_code: str | None) -> dict | None:
     """Mark the nonce used, in one statement so that it cannot be used twice."""
     return conn.execute(
         """
@@ -148,7 +176,7 @@ def consume_nonce(conn: Connection, manifest: Manifest) -> dict | None:
           AND (contract_id IS NULL OR contract_id = %s)
         RETURNING issued_at
         """,
-        (manifest.nonce, manifest.device_id_hash, manifest.contract_id),
+        (manifest.nonce, manifest.device_id_hash, project_code),
     ).fetchone()
 
 
@@ -187,11 +215,11 @@ def get_capture_by_manifest(conn: Connection, manifest_sha256: str) -> dict | No
 
 
 def insert_capture(
-    conn: Connection, manifest: Manifest, *, raw: str, manifest_sha256: str, signature: bytes,
-    public_key: bytes, attestation_status: Status, phash: str | None, duplicate: dict | None,
+    conn: Connection, manifest: Manifest, *, project_code: str | None, raw: str, manifest_sha256: str,
+    signature: bytes, public_key: bytes, attestation_status: Status, phash: str | None, duplicate: dict | None,
 ) -> str:
     params = {
-        "contract_id": manifest.contract_id,
+        "contract_id": project_code,  # the signed manifest may hold the contract ID instead
         "device_id_hash": manifest.device_id_hash,
         "capture_mode": "ONLINE" if manifest.nonce else "OFFLINE",
         "captured_at": manifest.captured_time,
