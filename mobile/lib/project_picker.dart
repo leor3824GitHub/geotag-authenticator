@@ -134,20 +134,16 @@ class _ProjectPickerState extends State<ProjectPicker> {
                     child: Text(context.t(_searching ? 'Loading projects…' : 'No project matches.')),
                   ),
                 for (final p in _projects)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    minLeadingWidth: 22,
-                    leading: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
-                    title: Text(p.name),
-                    subtitle: Text(
-                      [
-                        if (p.location == null) context.t(p.noLocationText),
-                        if (_distance(p).isFinite)
-                          context.t('{distance} away', {'distance': distanceText(_distance(p))}),
-                        if (p.place.isNotEmpty) p.place,
-                        p.code,
-                      ].join(' · '),
-                    ),
+                  ProjectTile(
+                    mark: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
+                    name: p.name,
+                    details: [
+                      if (p.location == null) context.t(p.noLocationText),
+                      if (_distance(p).isFinite)
+                        context.t('{distance} away', {'distance': distanceText(_distance(p))}),
+                      if (p.place.isNotEmpty) p.place,
+                      p.code,
+                    ].join(' · '),
                     onTap: () => _pick(p.target),
                   ),
                 if (_notShown > 0)

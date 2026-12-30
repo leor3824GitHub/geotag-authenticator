@@ -494,7 +494,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     final hasMore = _savedAt == null && _projects.length < _total;
     return ListView.builder(
       controller: scroll,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       itemCount: _projects.length + 2,
       itemBuilder: (context, index) {
         if (index == 0) return _buildListTop();
@@ -620,37 +620,30 @@ class _NearbyScreenState extends State<NearbyScreen> {
             ),
           ),
         Text(context.t('An independent tool, not an official government portal.'), style: text.bodySmall),
-        const SizedBox(height: 8),
-        const Divider(),
+        const SizedBox(height: 12),
       ],
     );
   }
 
   Widget _buildTile(Project p) {
     final distance = _distance(p);
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-        minLeadingWidth: 22,
-        leading: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
-        title: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          [
-            if (p.location == null) context.t(p.noLocationText),
-            if (p.place.isNotEmpty) p.place,
-            if (p.hasPhotos) context.t('Has signed photos'),
-          ].join('\n'),
-        ),
-        trailing: distance.isFinite
-            ? Text(
-                distanceText(distance),
-                semanticsLabel: context.t('{distance} away', {'distance': distanceText(distance)}),
-                style: signStyle.copyWith(fontSize: 15, color: Theme.of(context).colorScheme.onSurface),
-              )
-            : null,
-        onTap: () => _openProject(p),
-      ),
+    return ProjectTile(
+      mark: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
+      name: p.name,
+      maxLines: 2,
+      details: [
+        if (p.location == null) context.t(p.noLocationText),
+        if (p.place.isNotEmpty) p.place,
+        if (p.hasPhotos) context.t('Has signed photos'),
+      ].join('\n'),
+      trailing: distance.isFinite
+          ? Text(
+              distanceText(distance),
+              semanticsLabel: context.t('{distance} away', {'distance': distanceText(distance)}),
+              style: signStyle.copyWith(fontSize: 15, color: Theme.of(context).colorScheme.onSurface),
+            )
+          : null,
+      onTap: () => _openProject(p),
     );
   }
 }
