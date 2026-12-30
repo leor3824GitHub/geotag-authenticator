@@ -95,6 +95,27 @@ def test_recycled_photo_does_not_flag_discrepancy(submit, consensus):
 
 
 @pytest.mark.parametrize("status", ["MOCK_DEV", "UNAVAILABLE"])
+def test_a_copy_from_an_unchecked_phone_cannot_stop_an_honest_report(submit, consensus, attestor, status):
+    attestor.status = status
+    submit(photo=make_photo(1, quality=50), report="matches_claim")
+    attestor.status = "PASS"
+    honest = submit(photo=make_photo(1), report="no_project").json()
+    assert honest["status"] == "FLAGGED_DUPLICATE"  # still labeled, because the photos do look alike
+    assert consensus() is None
+    submit(report="no_project")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_an_unchecked_copy_in_between_does_not_make_a_recycled_photo_count(submit, consensus, attestor):
+    submit(photo=make_photo(1), report="no_project")
+    attestor.status = "UNAVAILABLE"
+    submit(photo=make_photo(1), report="no_project")
+    attestor.status = "PASS"
+    submit(photo=make_photo(1), report="no_project")
+    assert consensus() is None
+
+
+@pytest.mark.parametrize("status", ["MOCK_DEV", "UNAVAILABLE"])
 def test_unattested_captures_do_not_count(submit, db, consensus, attestor, status):
     attestor.status = status
     for day in (DAY1, DAY1, DAY2):

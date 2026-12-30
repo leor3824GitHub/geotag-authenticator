@@ -19,12 +19,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # Gives the API a database role with few rights, then exits.
+  db-role:
+    image: postgis/postgis:16-3.4
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local-dev-app}
+    volumes:
+      - ./backend/db/app_role.sql:/app_role.sql:ro
+    command: >-
+      sh -c 'exec psql -h db -U geotag -d geotag -q -v ON_ERROR_STOP=1 -v app_password="$$APP_DB_PASSWORD" -f /app_role.sql'
+    depends_on:
+      db: { condition: service_healthy }
+
   api:
     build: { context: ., dockerfile: backend/Dockerfile, target: runtime }
     environment:
-      <<: *db-env
+      # Set APP_DB_PASSWORD and POSTGRES_PASSWORD in .env, to different values, on any server that others can reach.
+      DATABASE_URL: postgresql://geotag_app:${APP_DB_PASSWORD:-local-dev-app}@db:5432/geotag
       ATTESTATION_MODE: dev
-      PUBLIC_BASE_URL: http://localhost:8000
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       # Behind a reverse proxy, set its address, or all visitors share one rate limit.
       # Never use *: visitors could then state any address and avoid the limits.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
@@ -34,11 +48,17 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       MAINTAINERS: ${MAINTAINERS:-}
+      # Captures from an app older than this version code never count. See mobile/README.md.
+      MIN_APP_VERSION: ${MIN_APP_VERSION:-1}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
     mem_limit: 2g  # reading photos takes much memory, and must not take down the whole machine
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db: { condition: service_healthy }
+      db-role: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
       interval: 60s

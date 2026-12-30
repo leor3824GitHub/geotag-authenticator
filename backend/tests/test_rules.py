@@ -62,6 +62,7 @@ def test_no_public_response_exposes_the_device(client, submit):
         client.get("/v1/projects"),
         client.get("/v1/project-map?west=120&south=14&east=121&north=15&zoom=8"),
         client.get("/v1/project-filters"),
+        client.get("/v1/capture-log"),
     ]
     for response in responses:
         assert response.is_success

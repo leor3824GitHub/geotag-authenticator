@@ -44,6 +44,8 @@ Without this, captures are labeled as coming from an unchecked phone and never c
 
 **Only the app that Google Play distributes can pass.** With the number set, a copy built or signed elsewhere is recognized as changed, and the server refuses its captures. Leave the number out of such builds, and they are labeled as unchecked instead. The project number is not a secret; the service account key is.
 
+If a release turns out to have a security problem, set `MIN_APP_VERSION` in `.env` to the version code of the fixed one (the number after `+` in `pubspec.yaml`). Photos from older versions are then stored as unchecked, and never count.
+
 ## Test
 
 ```bash

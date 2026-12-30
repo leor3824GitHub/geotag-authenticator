@@ -16,9 +16,11 @@ DAY_S = 24 * 3600
 
 
 def group_of(method: str, path: str) -> str | None:
-    """Which limit a request counts toward. Web pages and the health check have none."""
+    """Which limit a request counts toward. Web pages have none."""
     if path.startswith("/auth/"):
         return "sign_in"
+    if path == "/healthz":
+        return "other"  # it uses a database connection
     if not path.startswith("/v1/"):
         return None
     if method == "POST" and path in ("/v1/captures", "/v1/captures/challenge"):

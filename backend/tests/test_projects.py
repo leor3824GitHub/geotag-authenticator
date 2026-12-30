@@ -167,7 +167,7 @@ def captures_of(client, contract_id="SAMPLE-0001", **params):
 def test_captures_show_the_day_and_cautions_only(client, submit, db):
     code = submit(report="no_project").json()["verification_code"]
     db.execute("UPDATE captures SET captured_at = '2026-01-05 16:30+00'")  # already the 6th in Manila
-    assert captures_of(client) == {"total": 1, "captures": [{
+    assert captures_of(client) == {"total": 1, "checked": 1, "captures": [{
         "verification_code": code, "captured_on": "2026-01-06", "capture_mode": "ONLINE",
         "attestation_status": "PASS", "is_mock_location": False, "is_duplicate": False, "within_geofence": True,
     }]}
@@ -192,8 +192,19 @@ def test_capture_pages_are_newest_first_and_do_not_overlap(client, submit, db):
     assert [c["captured_on"][-1] for c in listed] == list("32211")
 
 
+def test_captures_from_checked_phones_come_first_and_are_counted_apart(client, submit, db, attestor):
+    old = submit().json()["verification_code"]
+    db.execute("UPDATE captures SET captured_at = '2026-01-05 04:00+00'")
+    attestor.status = "UNAVAILABLE"
+    new = submit().json()["verification_code"]
+    listed = captures_of(client)
+    assert [c["verification_code"] for c in listed["captures"]] == [old, new]
+    project = client.get("/v1/projects/SAMPLE-0001").json()
+    assert (listed["total"], listed["checked"]) == (project["capture_count"], project["checked_count"]) == (2, 1)
+
+
 def test_captures_of_other_projects_and_unknown_projects(client, submit):
     submit()
-    assert captures_of(client, "SAMPLE-0002") == {"total": 0, "captures": []}
+    assert captures_of(client, "SAMPLE-0002") == {"total": 0, "checked": 0, "captures": []}
     response = client.get("/v1/projects/NOPE/captures")
     assert (response.status_code, response.json()["detail"]["code"]) == (404, "project_not_found")

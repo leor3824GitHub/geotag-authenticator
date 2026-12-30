@@ -33,7 +33,7 @@ class DevAttestor:
         return "MOCK_DEV" if token else "UNAVAILABLE"
 
 
-def judge(payload: dict, package: str, manifest_sha256: str) -> Status:
+def judge(payload: dict, package: str, manifest_sha256: str, min_app_version: int = 1) -> Status:
     """The status for a verdict that Google decoded.
 
     The token's age is not checked: it is bound to one manifest, which is stored only once and has its own
@@ -49,7 +49,10 @@ def judge(payload: dict, package: str, manifest_sha256: str) -> Status:
     app = payload.get("appIntegrity", {})
     match app.get("appRecognitionVerdict"):
         case "PLAY_RECOGNIZED":
-            return "PASS" if app.get("packageName") == package else "FAIL"
+            if app.get("packageName") != package:
+                return "FAIL"
+            # Not refused: the photo may be honest, and the person may be unable to update. It never counts.
+            return "PASS" if int(app.get("versionCode") or 0) >= min_app_version else "UNAVAILABLE"
         case "UNRECOGNIZED_VERSION":
             return "FAIL"
     return "UNAVAILABLE"  # Google did not evaluate the app
@@ -58,8 +61,8 @@ def judge(payload: dict, package: str, manifest_sha256: str) -> Status:
 class PlayIntegrityAttestor:
     """Asks Google to decode each token. Google receives the token, which holds the manifest's hash, not the photo."""
 
-    def __init__(self, session: requests.Session, package: str):
-        self.session, self.package = session, package
+    def __init__(self, session: requests.Session, package: str, min_app_version: int = 1):
+        self.session, self.package, self.min_app_version = session, package, min_app_version
 
     def verify(self, token: str | None, manifest_sha256: str) -> Status:
         if not token:
@@ -79,7 +82,7 @@ class PlayIntegrityAttestor:
             code = getattr(getattr(error, "response", None), "status_code", "")
             log.error("Play Integrity could not be asked: %s %s", type(error).__name__, code)
             raise api_error(503, "attestation_unavailable", "The phone and app cannot be checked now. Try again later.")
-        return judge(payload, self.package, manifest_sha256)
+        return judge(payload, self.package, manifest_sha256, self.min_app_version)
 
 
 def create_attestor(settings: Settings) -> Attestor:
@@ -88,6 +91,6 @@ def create_attestor(settings: Settings) -> Attestor:
     if settings.attestation_mode == "play_integrity":
         # Raises when there are no credentials, which stops startup.
         credentials, _ = google.auth.default(scopes=[SCOPE])
-        return PlayIntegrityAttestor(AuthorizedSession(credentials), settings.android_package)
+        return PlayIntegrityAttestor(AuthorizedSession(credentials), settings.android_package, settings.min_app_version)
     # Refuse to start rather than quietly run without real attestation.
     raise RuntimeError(f"ATTESTATION_MODE={settings.attestation_mode!r} is not implemented")

@@ -230,7 +230,8 @@ def test_refused_files_count_toward_the_hourly_limit(helper, boss, monkeypatch):
 
 def test_reject_keeps_projects_and_gives_the_reason(helper, boss):
     number = sent(helper, one())
-    assert act(boss, number, "reject", reason=" ").status_code == 422
+    for reason in (" ", "a\0b"):
+        assert act(boss, number, "reject", reason=reason).status_code == 422
     assert act(boss, number, "reject", reason="Not a DIME export").status_code == 200
     mine = helper.get(f"/v1/uploads/{number}").json()
     assert (mine["state"], mine["review_reason"]) == ("REJECTED", "Not a DIME export")

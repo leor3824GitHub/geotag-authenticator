@@ -6,6 +6,9 @@ const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.text().includes('Content Security Policy')) errors.push(message.text());
+    });
     // Map images are not under test, and OpenStreetMap's servers are not for automated use.
     await page.route('**/*.tile.openstreetmap.org/**', (route) => route.abort());
     await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
@@ -207,6 +210,45 @@ test.describe('contributed project data', () => {
     page.route('**/v1/me', (route) => route.fulfill({
       json: { sign_in: [], account: { id: 'github:1', provider: 'GitHub', username: 'helper', public_name, is_maintainer } },
     }));
+
+  test('a maintainer hides a photo, and everyone can read why', async ({ page, request }) => {
+    await signIn(page, true);
+    const code = codes().online;
+    const real = await (await request.get(`/v1/verify/${code}`)).json();
+    let hidden = false;
+    let sent;
+    await page.route(`**/v1/verify/${code}`, (route) => route.fulfill({
+      json: { ...real, capture: { ...real.capture, hidden, hidden_reason: hidden ? 'Synthetic spam' : null } },
+    }));
+    await page.route(`**/v1/captures/${code}/hide`, (route) => {
+      sent = route.request().postDataJSON();
+      hidden = true;
+      return route.fulfill({ json: { verification_code: code, hidden } });
+    });
+    await page.route('**/v1/capture-log?offset=0', (route) => route.fulfill({
+      json: { reviews: [{ verification_code: code, hidden: true, reason: 'Synthetic spam', reviewed_at: '2026-01-05T04:00:00Z', reviewed_by: person }] },
+    }));
+    await page.goto(`/v/${code}`);
+    await page.getByLabel('Reason, which everyone will see').fill('Synthetic spam');
+    await page.getByRole('button', { name: 'Hide this photo' }).click();
+    await expect(page.locator('#busy')).toHaveText('The photo is hidden.');
+    expect(sent).toEqual({ reason: 'Synthetic spam' });
+    await expect(page.getByText('A maintainer hid this photo, so it is not listed or counted. Reason: Synthetic spam')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show this photo again' })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect((await page.locator('#reason').boundingBox())!.width).toBeGreaterThan(150);
+    await page.getByRole('link', { name: 'Hidden photos' }).click();
+    await expect(page.getByText('Hidden: Synthetic spam')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
+  test('visitors see no controls to hide a photo', async ({ page }) => {
+    await page.goto(`/v/${codes().online}`);
+    await expect(page.locator('#details dl').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'For maintainers' })).toHaveCount(0);
+    await page.goto('/hidden-photos');
+    await expect(page.getByText('No photo has been hidden.')).toBeVisible();
+  });
 
   test('asks visitors to sign in, and people without a name to choose one', async ({ page }) => {
     await page.goto('/contribute');

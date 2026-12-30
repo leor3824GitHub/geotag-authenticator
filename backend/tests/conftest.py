@@ -102,7 +102,7 @@ def db(database_url):
 
 @pytest.fixture
 def client(app_client, attestor, db):
-    db.execute("TRUNCATE captures, challenges")
+    db.execute("TRUNCATE captures, challenges CASCADE")
     attestor.status = "PASS"
     return app_client
 

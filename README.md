@@ -8,7 +8,7 @@ An open-source, read-only tool for checking photos of Philippine public infrastr
 
 1. **Take a photo in the app.** It uses the live camera only; there is no way to pick a photo from the gallery.
 2. **The phone signs it.** The app fingerprints the photo (SHA-256) and signs that fingerprint together with the location, GPS accuracy, time and project. The signing key is made on the phone and cannot be copied out of it.
-3. **The server checks it** and gives the photo a code such as `VT-8K2M-9P`, with a link and QR code.
+3. **The server checks it** and gives the photo a code such as `VT-8K2M-9PXR`, with a link and QR code.
 4. **Anyone can look it up.** Enter the code or scan the QR code to see the record, or drop a photo on the web page to search for a matching signed one.
 
 ### What the server checks
@@ -36,7 +36,9 @@ Photos taken without a connection are signed and sent later. They are labeled as
 | No matching signed photo (`UNLINKED_FORENSIC`) | Nothing similar was found. This does **not** mean that the photo is false |
 | Signed, but resembles an earlier photo (`FLAGGED_DUPLICATE`) | The capture may reuse an earlier photo, or show the same view |
 
-A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations, duplicates or near-blank photos. They must also pass a phone integrity check that is **not built yet**, so no project can get either status today.
+A project can also get a status from several people's reports. It is `CORROBORATED` when at least 3 phones, over 2 or more days, report that it matches its record. It is `DISCREPANCY_FLAGGED` when at least 2 phones report no project or substandard work, which only asks for a manual review. Only online captures within the project's area count, and never simulated locations, near-blank photos, or photos that resemble an earlier one from a checked phone. The phone must also pass an integrity check that has **not been tried with Google's real service yet**, so no project has either status today.
+
+A maintainer can hide spam. The photo then leaves lists and counts, but its code still works and gives the reason, and `/hidden-photos` lists every such decision.
 
 ## What it can and cannot do
 
@@ -67,7 +69,7 @@ A project can also get a status from several people's reports. It is `CORROBORAT
 Requires Docker.
 
 ```bash
-docker compose up --build api            # http://localhost:8000 (API docs at /docs)
+docker compose up --build api            # http://localhost:8000 (API docs at /docs, on local servers only)
 docker compose run --build --rm test     # run the tests
 ```
 
@@ -118,9 +120,15 @@ Checking and taking photos never needs an account. Sign-in is for people who upl
 
 The server stores the provider's account ID, the public name the person chooses and, while they are signed in, their GitHub username. It asks for no email address.
 
+## Before putting a server online
+
+- In `.env`, set `POSTGRES_PASSWORD` and `APP_DB_PASSWORD` to long, different, random values of letters and numbers. The first is the database administrator's, and is fixed when the database is first created. The second is for the API's own role, which has few rights, and can be changed at any restart.
+- Serve it over HTTPS, and set `PUBLIC_BASE_URL` in `.env` to that address. This turns on secure cookies and strict HTTPS, and turns off the API docs.
+- Set `FORWARDED_ALLOW_IPS` to your reverse proxy, as below.
+
 ## Rate limits
 
-Each network address has a limit per minute: 60 captures and capture challenges, 30 photo checks and project data uploads, 30 sign-in requests, and 300 other API requests. It can also send 1,000 phone integrity checks a day. After that the API answers `429` with a `Retry-After` header, and the phone app keeps its photos and tries again later. Addresses are kept in memory only, and are not logged by the limiter.
+Each network address has a limit per minute: 60 captures and capture challenges, 30 photo checks and project data uploads, 30 sign-in requests, and 300 other API requests. It can also send 1,000 phone integrity checks a day. After that the API answers `429` with a `Retry-After` header, and the phone app keeps its photos and tries again later. Addresses are kept in memory only, and are left out of the server's access log. A reverse proxy keeps its own log, so check its settings.
 
 Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` in `.env` to the proxy's address. Otherwise all visitors share one limit. Set it only to a proxy you run, because anyone listed there can claim any address. The counts assume one server process.
 

@@ -5,24 +5,28 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from psycopg import Connection
+from psycopg.errors import QueryCanceled
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 from pydantic import BaseModel
 
+import moderation
 import signin
 import store
 import uploads
 from attestation import Attestor, create_attestor
 from config import Settings
 from errors import api_error
+from headers import SecurityHeaders, page_policy
 from imaging import read_image
 from manifest import EARLIEST_CAPTURE, ContractId, Sha256Hex, parse_manifest, verify_signature
 from bodylimit import BodyLimiter
 from ratelimit import DailyLimiter, RateLimiter
 
 WEB_PAGE = Path(__file__).parent.parent / "web" / "index.html"
+STATEMENT_TIMEOUT_S = 30
 
 DISCLAIMER = (
     "Independent civic-tech verification utility. Not an official portal or audit determination of COA, DBM, "
@@ -93,7 +97,14 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
                fetch: signin.Fetch = signin.fetch_json) -> FastAPI:
     settings = settings or Settings.from_env()
     attestor = attestor or create_attestor(settings)
-    pool = ConnectionPool(settings.database_url, open=False, kwargs={"row_factory": dict_row})
+    https = settings.public_base_url.startswith("https://")
+    # FastAPI answers up to 40 requests at once. PostgreSQL allows 100 connections by default.
+    pool = ConnectionPool(
+        settings.database_url, min_size=4, max_size=20, timeout=10, open=False,
+        kwargs={"row_factory": dict_row, "options": f"-c statement_timeout={STATEMENT_TIMEOUT_S}s"},
+    )
+    page = WEB_PAGE.read_text(encoding="utf-8")  # with \n line endings, as browsers see it
+    page_headers = {"Cache-Control": "no-cache", "Content-Security-Policy": page_policy(page)}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -105,17 +116,29 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         finally:
             pool.close()
 
-    app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan,
+                  **({"docs_url": None, "redoc_url": None, "openapi_url": None} if https else {}))
     app.add_middleware(BodyLimiter, files={
         "/v1/captures": settings.max_image_bytes, "/v1/verify/image": settings.max_image_bytes,
         "/v1/uploads": uploads.MAX_FILE_BYTES,
     })
     app.add_middleware(RateLimiter, limits=settings.rate_limits)
-    signin.hide_answers_in_logs()
+    app.add_middleware(SecurityHeaders, https=https)  # added last, so it also covers refusals by the others
+    signin.hide_private_in_logs()
     app.include_router(signin.create_router(settings, pool, fetch))
     app.include_router(uploads.create_router(settings, pool))
+    app.include_router(moderation.create_router(settings, pool))
+
+    @app.exception_handler(PoolTimeout)
+    @app.exception_handler(QueryCanceled)
+    def too_busy(_: Request, __: Exception):
+        error = api_error(503, "server_busy", "The server is busy. Try again in a minute.")
+        return JSONResponse({"detail": error.detail}, error.status_code)
 
     tokens = DailyLimiter(settings.max_tokens_per_day)
+
+    def find_project(conn: Connection, contract_id: str) -> dict | None:
+        return store.get_project(conn, contract_id, settings.consensus_tz, settings.phash_threshold)
 
     def receipt(capture: dict) -> dict:
         code = capture["verification_code"]
@@ -136,11 +159,9 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/contribute/{upload_id}", include_in_schema=False)
     @app.get("/upload-log", include_in_schema=False)
     @app.get("/upload-log/{upload_id}", include_in_schema=False)
+    @app.get("/hidden-photos", include_in_schema=False)
     def web_page():
-        return FileResponse(WEB_PAGE, headers={
-            "Cache-Control": "no-cache",
-            "Content-Security-Policy": "frame-ancestors 'none'",  # no other site can show our buttons as its own
-        })
+        return HTMLResponse(page, headers=page_headers)
 
     @app.get("/healthz")
     def health():
@@ -195,7 +216,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/v1/projects/{contract_id}")
     def get_project(contract_id: str):
         with pool.connection() as conn:
-            project = "\0" not in contract_id and store.get_project(conn, contract_id, settings.consensus_tz)
+            project = "\0" not in contract_id and find_project(conn, contract_id)
         if not project:
             raise project_not_found()
         return project
@@ -207,7 +228,7 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
         offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ):
         with pool.connection() as conn:
-            if "\0" in contract_id or not store.get_project(conn, contract_id, settings.consensus_tz):
+            if "\0" in contract_id or not find_project(conn, contract_id):
                 raise project_not_found()
             return store.list_captures(conn, contract_id, settings.consensus_tz, limit, offset)
 

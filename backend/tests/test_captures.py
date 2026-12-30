@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -33,6 +34,16 @@ def test_accepts_capture_and_looks_it_up(client, submit):
     assert body["capture"]["capture_mode"] == "ONLINE"
     assert body["capture"]["within_geofence"] is True
     assert client.get(f"/v1/verify/{body['verification_code'].lower()}").json() == body
+
+
+def test_new_codes_are_too_long_to_guess(submit):
+    assert re.fullmatch(r"VT-[2-9A-Z]{4}-[2-9A-Z]{4}", submit().json()["verification_code"])
+
+
+def test_a_code_from_before_they_grew_longer_still_works(client, submit, db):
+    submit()
+    db.execute("UPDATE captures SET verification_code = 'VT-8K2M-9P'")
+    assert client.get("/v1/verify/vt-8k2m-9p").json()["verification_code"] == "VT-8K2M-9P"
 
 
 def test_public_record_hides_device(submit):

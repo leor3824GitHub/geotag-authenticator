@@ -16,6 +16,8 @@ paths:
 | `attestation.py` | `Attestor` implementations |
 | `signin.py` | Sign-in with GitHub and Google, sessions, and the check that a request came from our own page |
 | `uploads.py` | Contributed DIME exports: preview, approval, undo and the public log |
+| `moderation.py` | Hiding and showing captures, and its public log |
+| `headers.py` | Security headers and the page's content policy |
 | `ratelimit.py` | Limits per network address. A new `/v1/` route counts as `other` unless it takes files or captures. |
 | `bodylimit.py` | Largest request body per path. A new route that takes a file needs its limit in `main.py` |
 | `config.py` | Settings. Add an environment variable only when deployments need to differ. |

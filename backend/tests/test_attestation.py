@@ -37,8 +37,8 @@ class FakeSession:
         return self.answer
 
 
-def verify(session, token="synthetic-token"):
-    return PlayIntegrityAttestor(session, PACKAGE).verify(token, HASH)
+def verify(session, token="synthetic-token", **kw):
+    return PlayIntegrityAttestor(session, PACKAGE, **kw).verify(token, HASH)
 
 
 def changed(section, field, value):
@@ -74,6 +74,11 @@ def test_a_genuine_phone_and_app_pass():
 ])
 def test_other_verdicts(section, field, value, status):
     assert verify(FakeSession(changed(section, field, value))) == status
+
+
+@pytest.mark.parametrize("version,status", [("4", "UNAVAILABLE"), ("5", "PASS"), ("10", "PASS"), (None, "UNAVAILABLE")])
+def test_an_app_older_than_the_minimum_is_stored_as_unchecked(version, status):
+    assert verify(FakeSession(changed("appIntegrity", "versionCode", version)), min_app_version=5) == status
 
 
 def test_an_empty_verdict_fails():

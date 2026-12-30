@@ -21,7 +21,7 @@ import store
 from config import Settings
 from errors import api_error
 from manifest import ContractId
-from signin import PROVIDERS, current_account, is_maintainer, same_origin
+from signin import is_maintainer, person, require_account, require_maintainer, same_origin
 from tools import import_dime as dime
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -43,7 +43,7 @@ class Approval(BaseModel):
 
 
 class Rejection(BaseModel):
-    reason: Annotated[str, Field(min_length=1, max_length=500, pattern=r"^[^\x00]*\S[^\x00]*$")]
+    reason: Annotated[str, Field(min_length=1, max_length=500, pattern=r"^[^\x00]*[^\x00\s][^\x00]*$")]
 
 
 @cache
@@ -135,18 +135,6 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     counting = threading.Lock()
     Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
-    def signed_in(conn: Connection, request: Request) -> dict:
-        account = current_account(conn, request)
-        if not account:
-            raise api_error(401, "sign_in_required", "Sign in first.")
-        return account
-
-    def maintainer(conn: Connection, request: Request) -> dict:
-        account = signed_in(conn, request)
-        if not is_maintainer(settings, account):
-            raise api_error(403, "maintainer_required", "Only a maintainer can do this.")
-        return account
-
     def check_limits(conn: Connection, account: dict) -> None:
         if not account["public_name"]:
             raise api_error(409, "name_required", "Choose a public name first. It appears in the public log.")
@@ -168,9 +156,6 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             if len(recent) >= MAX_TRIES_PER_HOUR:
                 raise api_error(429, "too_many_tries", "You have sent many files this hour. Try again later.")
             recent.append(now)
-
-    def person(name: str | None, provider: str, is_username: bool) -> dict:
-        return {"name": name, "provider": PROVIDERS[provider].label, "name_is_username": is_username}
 
     def describe(upload: dict) -> dict:
         shown = {k: upload[k] for k in (
@@ -200,7 +185,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     @router.post("/v1/uploads", status_code=201, dependencies=[own_page])
     def upload_export(request: Request, export: Annotated[UploadFile, File()]):
         with pool.connection() as conn:
-            account = signed_in(conn, request)
+            account = require_account(conn, request)
             check_limits(conn, account)
         count_try(account["id"])
         data = export.file.read(MAX_FILE_BYTES + 1)
@@ -219,7 +204,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
         if not changes:
             raise api_error(409, "nothing_new", "Every project in this export is already here, with the same details.")
         with pool.connection() as conn:
-            account = signed_in(conn, request)
+            account = require_account(conn, request)
             store.lock_account(conn, account["id"])
             check_limits(conn, account)  # again, in case another upload finished meanwhile
             store.delete_old_rejections(conn, KEEP_REJECTED_DAYS)
@@ -234,7 +219,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
         """Your own uploads, or everyone's for a maintainer. Those waiting for review come first."""
         response.headers["Cache-Control"] = "no-store"
         with pool.connection() as conn:
-            account = signed_in(conn, request)
+            account = require_account(conn, request)
             owner = None if is_maintainer(settings, account) else account["id"]
             return {"uploads": [describe(u) for u in store.list_uploads(conn, owner=owner, offset=offset)]}
 
@@ -242,7 +227,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     def get_upload(upload_id: int, request: Request, response: Response, offset: Offset = 0):
         response.headers["Cache-Control"] = "no-store"
         with pool.connection() as conn:
-            account, upload = signed_in(conn, request), find(conn, upload_id)
+            account, upload = require_account(conn, request), find(conn, upload_id)
             if upload["uploaded_by"] != account["id"] and not is_maintainer(settings, account):
                 raise api_error(404, "upload_not_found", "No upload has this number.")
             rows = store.get_changes(conn, upload_id, offset)
@@ -257,7 +242,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     @router.post("/v1/uploads/{upload_id}/approve", dependencies=[own_page])
     def approve(upload_id: int, body: Approval, request: Request):
         with pool.connection() as conn:
-            account = maintainer(conn, request)
+            account = require_maintainer(settings, conn, request)
             store.lock_projects(conn)
             upload = find_in_state(conn, upload_id, "PENDING")
             if stale := store.count_differences(conn, upload_id, "old_values"):
@@ -284,7 +269,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     @router.post("/v1/uploads/{upload_id}/reject", dependencies=[own_page])
     def reject(upload_id: int, body: Rejection, request: Request):
         with pool.connection() as conn:
-            account = maintainer(conn, request)
+            account = require_maintainer(settings, conn, request)
             find_in_state(conn, upload_id, "PENDING")
             store.set_upload_state(conn, upload_id, "REJECTED", account["id"], body.reason.strip())
             return describe(find(conn, upload_id))
@@ -292,7 +277,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
     @router.post("/v1/uploads/{upload_id}/undo", dependencies=[own_page])
     def undo(upload_id: int, request: Request):
         with pool.connection() as conn:
-            account = maintainer(conn, request)
+            account = require_maintainer(settings, conn, request)
             store.lock_projects(conn)
             find_in_state(conn, upload_id, "APPROVED")
             if store.count_differences(conn, upload_id, "new_values"):

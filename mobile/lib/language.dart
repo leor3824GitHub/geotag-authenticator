@@ -202,6 +202,7 @@ const filipino = {
   'Capture time is too long ago. Check the phone\'s date.': 'Masyadong luma ang oras ng capture. Tingnan ang petsa ng phone.',
   'Too many phone checks from your network today. Try again tomorrow.': 'Masyadong maraming phone check mula sa network mo ngayong araw. Subukan ulit bukas.',
   'Many photos are being checked. Try again in a minute.': 'Maraming photo ang sinusuri ngayon. Subukan ulit pagkalipas ng isang minuto.',
+  'The server is busy. Try again in a minute.': 'Abala ang server. Subukan ulit pagkalipas ng isang minuto.',
   'GPS accuracy must be 50 m or better.': 'Dapat ay 50 m o mas mababa ang GPS accuracy.',
   'Capture time is in the future.': 'Mas huli sa kasalukuyang oras ang oras ng capture. I-check ang oras ng phone mo.',
   'Capture time is before the nonce was issued.':

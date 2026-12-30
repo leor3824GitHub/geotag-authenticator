@@ -36,6 +36,8 @@ These are documented gaps, not secrets. Reports that only restate them are not n
 - Rate limits are per network address and counted in memory. They slow down one source, not a distributed attack, and people behind one mobile network's address share a limit. Behind a reverse proxy, `FORWARDED_ALLOW_IPS` must name the proxy.
 - Offline captures carry only the device's claimed capture time, and are labelled as lower trust for that reason.
 - Perceptual hashing is weak against heavy cropping and perspective distortion, so printed or scanned copies may come back `UNLINKED_FORENSIC`.
+- Maintainers are trusted to hide only spam and private content. Each decision and its reason is public at `/hidden-photos`.
+- Someone who signs a copy of a photo before the real photographer submits it is recorded as the earlier capture.
 - A factory reset, or another user on the same phone, gives a phone a new ID, so it can count again.
 - GPS can be spoofed on rooted devices in ways the app cannot see. This is why consensus needs several devices across several days.
 

@@ -123,6 +123,8 @@
   #near[aria-pressed="true"], #near[aria-pressed="true"]:hover { color: var(--paper); background: var(--record); border-color: var(--record); }
   form label { display: block; font-weight: 600; margin-bottom: .3rem; }
   .row { display: flex; gap: .5rem; }
+  .row.wraps { flex-wrap: wrap; }
+  .row.wraps input { flex: 1 1 11rem; }
   .row input, select { flex: 1; min-width: 0; min-height: 2.75rem; color: inherit; background: var(--paper); border: 1px solid var(--edge); }
   .row input { padding: .5rem .75rem; font: 1.1rem var(--sign); letter-spacing: .04em; }
   #q { font: 1rem var(--text); letter-spacing: 0; }
@@ -351,8 +353,9 @@
     .finding.located #busy { bottom: 7rem; }
   }
   @media (max-width: 23rem) {
-    .bar { gap: .7rem; padding: 0 .75rem; }
-    .bar nav { gap: .7rem; font-size: .9rem; }
+    .bar { gap: .5rem; padding: 0 .75rem; }
+    .bar nav { gap: .5rem; font-size: .9rem; }
+    .bar .settings { gap: .35rem; }
     .bar button { padding: .3rem .45rem; }
     #theme { width: 2.25rem; }
   }
@@ -405,7 +408,7 @@
   <form id="lookup">
     <label for="code" data-t>Or enter the code printed with the photo</label>
     <div class="row">
-      <input id="code" placeholder="VT-8K2M-9P" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <input id="code" placeholder="VT-8K2M-9PXR" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
       <button data-t>Look up</button>
     </div>
   </form>
@@ -480,6 +483,7 @@
     or any Philippine government agency. Results describe technical checks, not legal findings.
   </p>
   <p><a href="/upload-log" data-t>Changes to project data</a></p>
+  <p><a href="/hidden-photos" data-t>Hidden photos</a></p>
   <p><a href="/contribute" data-t>Upload project data</a></p>
   </footer>
   </div>
@@ -497,6 +501,26 @@ const PHILIPPINES = [[6, 116.9], [20.6, 126.6]];
 
 /* Language. English text is the key, so anything untranslated still shows in English. */
 const FIL = {
+  "Hidden photos": "Mga itinagong litrato",
+  "Signed photos that a maintainer hid, such as spam, or showed again. Nothing is deleted, and each code still works.": "Mga pirmadong litrato na itinago ng maintainer, gaya ng spam, o muling ipinakita. Walang binubura, at gumagana pa rin ang bawat code.",
+  "No photo has been hidden.": "Wala pang itinatagong litrato.",
+  "Hidden": "Itinago",
+  "Shown again": "Muling ipinakita",
+  "Loading the hidden photos…": "Nilo-load ang mga itinagong litrato…",
+  "A maintainer hid this photo, so it is not listed or counted. Reason: {reason}": "Itinago ng maintainer ang litratong ito, kaya hindi ito nakalista o binibilang. Dahilan: {reason}",
+  "Hide this photo": "Itago ang litratong ito",
+  "Show this photo again": "Ipakita ulit ang litratong ito",
+  "For maintainers": "Para sa mga maintainer",
+  "Hiding is for spam and private content, not for reports you disagree with. Your name and reason will be public.": "Para sa spam at pribadong content ang pagtatago, hindi para sa mga report na hindi mo sinasang-ayunan. Magiging public ang pangalan at dahilan mo.",
+  "Reason, which everyone will see": "Dahilan, na makikita ng lahat",
+  "The photo is hidden.": "Naitago na ang litrato.",
+  "The photo is shown again.": "Muling ipinapakita ang litrato.",
+  "{n} from a checked phone": "{n} mula sa nasuring phone",
+  "{n} from checked phones": "{n} mula sa mga nasuring phone",
+  "Photos from checked phones come first.": "Nauuna ang mga litrato mula sa mga nasuring phone.",
+  "No capture has this verification code.": "Walang capture na may ganitong verification code.",
+  "Someone has already done this. Reload the page.": "May nakagawa na nito. I-reload ang page.",
+  "This way to sign in is not available.": "Hindi available ang ganitong paraan ng pag-sign in.",
   "Main": "Pangunahing menu",
   "Check a photo": "Photo check",
   "Find a project": "Mga project",
@@ -850,6 +874,7 @@ const consensusText = (project) => !located(project)
   ?? "No public status yet: there are not enough eligible captures.";
 const number = (n) => n.toLocaleString("en-PH");
 const count = (n, one, many) => t(n === 1 ? one : many, { n: number(n) });
+const checkedCount = (n) => count(n, "{n} from a checked phone", "{n} from checked phones");
 const place = (p) => p.cities.length ? p.cities.join("; ") : p.district || p.province;
 const day = (iso) => new Date(`${iso}T12:00:00+08:00`).toLocaleDateString(`${language}-PH`, {
   timeZone: "Asia/Manila", dateStyle: "medium",
@@ -1023,6 +1048,7 @@ function drawMap(capture) {
 function captureChecks(c) {
   const checks = [];
   const add = (ok, ...content) => checks.push(el("li", { className: ok ? "" : "caution" }, ...content));
+  if (c.hidden) add(false, t("A maintainer hid this photo, so it is not listed or counted. Reason: {reason}", { reason: c.hidden_reason }));
   if (c.attestation_status === "PASS") add(true, t("The phone and app passed an integrity check."));
   else if (c.attestation_status === "MOCK_DEV") add(false, t("Test capture. The phone and app were not really checked."));
   else add(false, t("The phone and app were not checked, so the photo and its location could have been faked."));
@@ -1105,7 +1131,7 @@ function details(capture, project) {
   return parts;
 }
 
-function show({ headline, status = "", message = "", capture = null, project = null, photo = null, later_copy: laterCopy = null }) {
+function show({ headline, status = "", message = "", capture = null, project = null, photo = null, later_copy: laterCopy = null, canHide = false }) {
   $("headline").textContent = t(headline);
   $("status").textContent = status && t("Status: {status}", { status });
   $("message").textContent = t(message);
@@ -1115,7 +1141,8 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("details").replaceChildren(
     ...(laterCopy ? [el("ul", { className: "checks cautions" }, el("li", { className: "caution" }, t("The later capture of this exact file:"), " ",
       el("a", { href: `/v/${encodeURIComponent(laterCopy)}`, textContent: laterCopy }), "."))] : []),
-    ...(capture ? details(capture, project) : []));
+    ...(capture ? details(capture, project) : []),
+    ...(canHide ? hideControls(capture) : []));
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
   $("preview").hidden = !photo;
   if (photo) $("preview").src = URL.createObjectURL(photo);
@@ -1142,7 +1169,7 @@ function showList(view) {
     return el("li", {}, el("a", { href: projectPath(p.contract_id) }, mark,
       el("div", {},
         el("strong", { textContent: p.name }),
-        ...(photos ? line(count(p.capture_count, "{n} signed photo", "{n} signed photos"), "has") : []),
+        ...(photos ? line(`${count(p.capture_count, "{n} signed photo", "{n} signed photos")} · ${checkedCount(p.checked_count)}`, "has") : []),
         ...(located(p) ? [] : line(noLocation(p), "no-place")),
         ...line(place(p)), ...line(p.agency), ...line(idNotes(p).join(" · "))),
       ...(here && located(p) ? [el("span", { className: "away", textContent: t("{distance} away", { distance: metres(distance(here, p)) }) })] : [])));
@@ -1279,7 +1306,10 @@ function captureList(view) {
   if (!captures) return [el("p", { role: "alert", textContent: t("The signed photos could not be loaded. Try again later.") })];
   if (!captures.total) return [el("p", { textContent: t("No one has submitted a signed photo of this project yet.") })];
   const parts = [
-    el("p", {}, el("strong", { textContent: count(captures.total, "{n} signed photo", "{n} signed photos") })),
+    el("p", {}, el("strong", { textContent: count(captures.total, "{n} signed photo", "{n} signed photos") }),
+      ` · ${checkedCount(captures.checked)}`),
+    ...(captures.checked && captures.checked < captures.total
+      ? [el("p", { className: "note", textContent: t("Photos from checked phones come first.") })] : []),
     el("p", { className: "note", textContent: t("Photos are checked and then discarded, so none are shown here. Open a code for its details.") }),
     el("ul", { className: "captures" }, ...captures.captures.map((c) => el("li", {},
       el("a", { href: `/v/${encodeURIComponent(c.verification_code)}`, textContent: c.verification_code }),
@@ -1561,15 +1591,63 @@ function openProject(id) {
 
 function lookUp(code) {
   $("code").value = code;
-  run("Looking up the code…", async () => {
-    const { status, capture } = await api(`/v1/verify/${encodeURIComponent(code)}`);
+  return run("Looking up the code…", async () => {
+    const [{ status, capture }, me] = await Promise.all([
+      api(`/v1/verify/${encodeURIComponent(code)}`), api("/v1/me").catch(() => null)]);
     return {
       headline: HEADLINES[status] ?? "Signed capture on record",
       status: status ?? "",
       message: "To confirm that a printed or posted photo is the same one, check the photo itself below.",
       capture,
+      canHide: Boolean(me?.account?.is_maintainer),
     };
   });
+}
+
+/* Hiding spam. The server checks who may do it, and records it in a public log. */
+function hideControls({ verification_code: code, hidden }) {
+  const reason = el("input", { id: "reason", maxLength: 500, required: true, autocomplete: "off" });
+  const submit = el("button", { className: "quiet" }, t(hidden ? "Show this photo again" : "Hide this photo"));
+  const form = el("form", {}, el("label", { htmlFor: "reason" }, t("Reason, which everyone will see")),
+    el("div", { className: "row wraps" }, reason, submit));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!reason.value.trim()) return;
+    submit.disabled = true;
+    say("Saving your changes…");
+    try {
+      await api(`/v1/captures/${encodeURIComponent(code)}/${hidden ? "show" : "hide"}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: reason.value }),
+      });
+      if (!form.isConnected) return;
+      await lookUp(code);
+      say(hidden ? "The photo is shown again." : "The photo is hidden.");
+    } catch (error) {
+      submit.disabled = false;
+      if (form.isConnected) say(error.message);
+    }
+  });
+  return [el("section", { className: "block" }, el("h3", {}, t("For maintainers")),
+    el("p", { className: "note" }, t("Hiding is for spam and private content, not for reports you disagree with. Your name and reason will be public.")), form)];
+}
+
+const REVIEWS_PER_PAGE = 20; // as the server sends them
+function openHidden() {
+  const load = async (reviews) => {
+    const next = (await api(`/v1/capture-log?offset=${reviews.length}`)).reviews;
+    return { reviews: [...reviews, ...next], more: next.length === REVIEWS_PER_PAGE, load };
+  };
+  run("Loading the hidden photos…", () => load([]), showHidden);
+}
+function showHidden({ reviews, more, load }) {
+  showData("Hidden photos",
+    el("p", {}, t("Signed photos that a maintainer hid, such as spam, or showed again. Nothing is deleted, and each code still works.")),
+    reviews.length ? el("ul", { className: "records" }, ...reviews.map((r) => el("li", {},
+      el("a", { href: `/v/${encodeURIComponent(r.verification_code)}` }, el("strong", {}, r.verification_code),
+        el("span", { className: "note" }, `${r.hidden ? t("Hidden") : t("Shown again")}: ${r.reason}`),
+        el("span", { className: "note" }, `${personName(r.reviewed_by)}, ${time(r.reviewed_at)}`)))))
+      : el("p", {}, t("No photo has been hidden.")),
+    ...more ? [el("div", { className: "actions" }, button("Show more", () => run("Loading the hidden photos…", () => load(reviews), showHidden)))] : []);
 }
 
 // Accept codes typed in lower case or without hyphens.
@@ -1876,7 +1954,7 @@ function drawMoves(moves) {
 
 function tidyCode(text) {
   const plain = text.toUpperCase().replace(/[^0-9A-Z]/g, "");
-  return /^VT.{6}$/.test(plain) ? `VT-${plain.slice(2, 6)}-${plain.slice(6)}` : text.trim().toUpperCase();
+  return /^VT(.{6}|.{8})$/.test(plain) ? `VT-${plain.slice(2, 6)}-${plain.slice(6)}` : text.trim().toUpperCase();
 }
 
 // Shows one of "check", "projects", "project", "account" or "data", and drops whatever the last one was loading.
@@ -1939,6 +2017,11 @@ function openFromUrl() {
     drawMap(null);
     if (number) return openUpload(decode(number), page === "upload-log");
     return page === "contribute" ? openContribute() : openLog();
+  }
+  if (location.pathname === "/hidden-photos") {
+    setView("data");
+    drawMap(null);
+    return openHidden();
   }
   if (location.pathname === "/account") {
     setView("account");
