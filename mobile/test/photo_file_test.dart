@@ -75,6 +75,16 @@ void main() {
     expect(cleanJpeg(photo), plainJpeg);
   });
 
+  test('drops unusual segments, and cuts what follows the Adobe color setting', () {
+    final adobe = [...latin1.encode('Adobe'), 0, 100, 0, 0, 0, 0, 1];
+    for (final marker in [0xC8, 0xDC, 0xDE, 0xDF, 0xF0]) {
+      expect(cleanJpeg(withSegments([segment(marker, latin1.encode('Secret'))])), plainJpeg, reason: '$marker');
+    }
+    final clean = cleanJpeg(withSegments([segment(0xEE, [...adobe, ...latin1.encode('Secret')])]));
+    expect(clean, cleanJpeg(withSegments([segment(0xEE, adobe)])));
+    expect(latin1.decode(clean), allOf(contains('Adobe'), isNot(contains('Secret'))));
+  });
+
   test('keeps the color profile', () {
     final profile = segment(0xE2, latin1.encode('ICC_PROFILE\x00\x01\x01colors'));
     expect(latin1.decode(cleanJpeg(withSegments([profile]))), contains('ICC_PROFILE\x00\x01\x01colors'));

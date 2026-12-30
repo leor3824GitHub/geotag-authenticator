@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geotag_capture/api.dart';
 import 'package:geotag_capture/capture_queue.dart';
@@ -113,6 +114,7 @@ void main() {
       await tap(tester, answer);
     }
     expect(queue.photos, isEmpty);
+    expect(export.deletedCopies, ['$code.jpg']);
     expect(find.text(code), findsOneWidget);
     expect(find.text('Share photo'), findsNothing);
   });
@@ -132,6 +134,7 @@ void main() {
     expect(queue.photos, hasLength(2));
     await tap(tester, 'Delete');
     expect(queue.photos, isEmpty);
+    expect(export.deletedCopies, [null]);
     expect(find.text('Delete all sent photos'), findsNothing);
   });
 
@@ -145,6 +148,46 @@ void main() {
     await open(tester, [capture('1-1')], photos: {'1-1'});
     await tap(tester, 'Share photo');
     expect(tester.takeException(), isNull);
+  });
+
+  test('plugins only get an exact copy named after the code, which is deleted afterwards', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final folder = await Directory.systemTemp.createTemp('export_test');
+    addTearDown(() => folder.delete(recursive: true));
+    final photo = await File('${folder.path}/1767000000000-1.jpg').writeAsBytes([1, 2, 3]);
+    final phone = PhonePhotoExport(notice: File('${folder.path}/read'), cache: Directory('${folder.path}/cache'));
+    final seen = <String>[];
+    Object? answer;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final name in ['dev.fluttercommunity.plus/share', 'flutter_file_dialog']) {
+      final channel = MethodChannel(name);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect('${call.arguments}', isNot(contains('1767000000000')));
+        final arguments = call.arguments as Map;
+        final path = (arguments['sourceFilePath'] ?? (arguments['paths'] as List).single) as String;
+        expect(File(path).readAsBytesSync(), [1, 2, 3]);
+        seen.add(File(path).uri.pathSegments.last);
+        return answer;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+    expect(await phone.save(photo, name: '$code.jpg'), isFalse); // the person went back
+    answer = 'somewhere';
+    expect(await phone.save(photo, name: '$code.jpg'), isTrue);
+    await phone.share(photo, name: '$code.jpg', text: 'text');
+    expect(seen, ['$code.jpg', '$code.jpg', '$code.jpg']);
+    expect(photo.existsSync(), isTrue);
+    expect(Directory('${folder.path}/cache/shared_photos').existsSync(), isFalse);
+  });
+
+  test('deletes one copy by name', () async {
+    final cache = await Directory.systemTemp.createTemp('export_test');
+    addTearDown(() => cache.delete(recursive: true));
+    for (final name in ['$code.jpg', 'VT-other.jpg']) {
+      await File('${cache.path}/share_plus/$name').create(recursive: true);
+    }
+    await PhonePhotoExport(notice: File('${cache.path}/read'), cache: cache).deleteCopies('$code.jpg');
+    expect(Directory('${cache.path}/share_plus').listSync().single.path, endsWith('VT-other.jpg'));
   });
 
   test('deletes leftover copies at the start, and nothing else', () async {

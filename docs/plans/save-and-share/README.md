@@ -36,7 +36,7 @@ Camera files can hold EXIF details such as the exact time and the phone model. T
 - Do this in shared Dart code, in a new file `mobile/lib/photo_file.dart`, called from `CaptureQueue.add`.
 - If a file cannot be read as a JPEG, refuse to sign it and ask for another photo. Never sign it uncleaned.
 
-**Check first:** list what the camera plugin really writes on a real phone. This has not been measured.
+**Measured on an Android 16 emulator:** the camera writes the exact time and the phone model. Files from a real phone have not been inspected.
 
 **Tests:** time, model, GPS, comments and embedded thumbnails are gone; all rotations still display correctly; the picture data is unchanged byte for byte; broken and cut-off files are refused; the hash in the manifest is that of the cleaned file.
 

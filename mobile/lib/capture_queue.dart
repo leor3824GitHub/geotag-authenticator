@@ -18,6 +18,7 @@ class QueuedCapture {
     required this.manifest,
     required this.signature,
     required this.publicKey,
+    this.isCleaned = false,
     this.state = CaptureState.waiting,
     this.error,
     this.errorCode,
@@ -29,6 +30,7 @@ class QueuedCapture {
     manifest: json['manifest'] as String,
     signature: json['signature'] as String,
     publicKey: json['public_key'] as String,
+    isCleaned: json['is_cleaned'] == true,
     state: CaptureState.values.byName(json['state'] as String),
     error: json['error'] as String?,
     errorCode: json['error_code'] as String?,
@@ -41,6 +43,9 @@ class QueuedCapture {
   String manifest;
   String signature;
   String publicKey;
+
+  /// Whether hidden details were removed before signing. False for photos signed by versions that did not.
+  final bool isCleaned;
   CaptureState state;
   String? error;
   String? errorCode;
@@ -58,6 +63,7 @@ class QueuedCapture {
     'manifest': manifest,
     'signature': signature,
     'public_key': publicKey,
+    'is_cleaned': isCleaned,
     'state': state.name,
     'error': error,
     'error_code': errorCode,
@@ -97,6 +103,14 @@ class CaptureQueue extends ChangeNotifier {
       _captures.add(QueuedCapture.fromJson(jsonDecode(await File(file.path).readAsString()) as Map<String, dynamic>));
     }
     _captures.sort((a, b) => a.id.compareTo(b.id));
+    for (final capture in _captures) {
+      if (capture.state != CaptureState.sent || capture.isCleaned) continue;
+      try {
+        await _deletePhoto(capture); // the app stopped before it could
+      } on FileSystemException {
+        // The next start tries again. Until then it still cannot be shared.
+      }
+    }
     notifyListeners();
   }
 
@@ -104,7 +118,7 @@ class CaptureQueue extends ChangeNotifier {
   /// Throws a [FormatException] when the photo cannot be read, because it must never be signed uncleaned.
   Future<QueuedCapture> add(File photo, CaptureDetails details) async {
     final id = '${DateTime.now().millisecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
-    final capture = QueuedCapture(id: id, manifest: '', signature: '', publicKey: '');
+    final capture = QueuedCapture(id: id, manifest: '', signature: '', publicKey: '', isCleaned: true);
     final bytes = cleanJpeg(await photo.readAsBytes());
     await _sign(
       capture,
@@ -141,20 +155,22 @@ class CaptureQueue extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the photo can be shared: only once the server has it, or someone else could sign a copy first.
-  bool hasSentPhoto(QueuedCapture capture) => capture.state == CaptureState.sent && photoOf(capture).existsSync();
+  /// Whether the photo can be shared: only once the server has it, or someone else could sign a copy first, and
+  /// only without hidden details.
+  bool hasSentPhoto(QueuedCapture capture) =>
+      capture.state == CaptureState.sent && capture.isCleaned && photoOf(capture).existsSync();
 
   /// Delete the photo of a sent capture, and keep its code.
   Future<void> deletePhoto(QueuedCapture capture) async {
     if (capture.state != CaptureState.sent) throw StateError('This capture has not been sent.');
-    await _deletePhoto(capture);
+    await _saveAndDeletePhoto(capture);
     notifyListeners();
   }
 
   Future<void> deleteSentPhotos() async {
     try {
       for (final capture in captures.where(hasSentPhoto)) {
-        await _deletePhoto(capture);
+        await _saveAndDeletePhoto(capture);
       }
     } finally {
       notifyListeners();
@@ -230,7 +246,7 @@ class CaptureQueue extends ChangeNotifier {
         ..errorCode = e.code;
     }
     await _save(capture);
-    if (capture.state == CaptureState.sent) await _deleteUnlessClean(capture);
+    if (capture.state == CaptureState.sent && !capture.isCleaned) await _deletePhoto(capture);
     notifyListeners();
   }
 
@@ -263,14 +279,9 @@ class CaptureQueue extends ChangeNotifier {
     await temporary.rename(_recordOf(capture).path);
   }
 
-  /// A photo signed by a version that did not clean it yet must not become shareable.
-  Future<void> _deleteUnlessClean(QueuedCapture capture) async {
-    try {
-      final bytes = await photoOf(capture).readAsBytes();
-      if (listEquals(cleanJpeg(bytes), bytes)) return;
-    } on Exception {
-      // Not a readable photo.
-    }
+  /// The receipt may not be on disk yet, if storage was full. Without it, only the photo can bring back the code.
+  Future<void> _saveAndDeletePhoto(QueuedCapture capture) async {
+    await _save(capture);
     await _deletePhoto(capture);
   }
 

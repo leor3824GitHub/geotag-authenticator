@@ -14,6 +14,9 @@ abstract interface class PhotoExport {
 
   /// Lets the person choose where to save the photo. False when they changed their mind.
   Future<bool> save(File photo, {required String name});
+
+  /// Deletes the copy made for another app, or all copies.
+  Future<void> deleteCopies([String? name]);
 }
 
 class PhonePhotoExport implements PhotoExport {
@@ -36,36 +39,44 @@ class PhonePhotoExport implements PhotoExport {
     }
   }
 
-  /// Copied first, because apps see the file's name, and the app's own name for it holds the exact time.
   @override
-  Future<void> share(File photo, {required String name, required String text}) async {
+  Future<void> share(File photo, {required String name, required String text}) => _withCopy(photo, name, (copy) async {
+    // The plugin makes its own copy for the other app.
+    await SharePlus.instance.share(ShareParams(files: [XFile(copy.path, mimeType: 'image/jpeg')], text: text));
+  });
+
+  @override
+  Future<bool> save(File photo, {required String name}) => _withCopy(photo, name, (copy) async {
+    final saved = await FlutterFileDialog.saveFile(
+      params: SaveFileDialogParams(sourceFilePath: copy.path, fileName: name, mimeTypesFilter: ['image/jpeg']),
+    );
+    return saved != null;
+  });
+
+  /// Other apps see the file's name, and plugins log its path. The app's own name for it holds the exact time, so
+  /// they only ever get a copy that is named after the code.
+  Future<T> _withCopy<T>(File photo, String name, Future<T> Function(File copy) use) async {
     await _delete(_copies);
     await _copies.create(recursive: true);
-    final copy = await photo.copy('${_copies.path}/$name');
     try {
-      await SharePlus.instance.share(ShareParams(files: [XFile(copy.path, mimeType: 'image/jpeg')], text: text));
+      return await use(await photo.copy('${_copies.path}/$name'));
     } finally {
-      await _delete(_copies); // the plugin made its own copy
+      await _delete(_copies);
     }
   }
 
+  /// The app that received a photo may still be reading its copy, so call this only when the app starts, or when
+  /// the person deletes the photo. A failure must not stop either.
   @override
-  Future<bool> save(File photo, {required String name}) async =>
-      await FlutterFileDialog.saveFile(
-        params: SaveFileDialogParams(sourceFilePath: photo.path, fileName: name, mimeTypesFilter: ['image/jpeg']),
-      ) !=
-      null;
-
-  /// Deletes the copies made for other apps. Call it only when the app starts, because the app that received a
-  /// photo may still be reading it. A failure must not stop the app from opening.
-  Future<void> deleteCopies() async {
-    await _delete(_copies);
-    await _delete(Directory('${_cache.path}/share_plus'));
+  Future<void> deleteCopies([String? name]) async {
+    for (final folder in [_copies, Directory('${_cache.path}/share_plus')]) {
+      await _delete(name == null ? folder : File('${folder.path}/$name'));
+    }
   }
 
-  static Future<void> _delete(Directory folder) async {
+  static Future<void> _delete(FileSystemEntity entity) async {
     try {
-      if (await folder.exists()) await folder.delete(recursive: true);
+      if (await entity.exists()) await entity.delete(recursive: true);
     } on FileSystemException {
       // The next start tries again.
     }

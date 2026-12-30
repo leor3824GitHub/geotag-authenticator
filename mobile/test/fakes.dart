@@ -113,6 +113,7 @@ class FakeLocation implements LocationSource {
 class FakeExport implements PhotoExport {
   final shared = <(File, String, String)>[];
   final saved = <(File, String)>[];
+  final deletedCopies = <String?>[];
   bool read = false;
   bool changesMind = false;
   bool fails = false;
@@ -121,6 +122,8 @@ class FakeExport implements PhotoExport {
   Future<bool> get noticeRead async => read;
   @override
   Future<void> rememberNotice() async => read = true;
+  @override
+  Future<void> deleteCopies([String? name]) async => deletedCopies.add(name);
   @override
   Future<void> share(File photo, {required String name, required String text}) async {
     if (fails) throw const FileSystemException('full');

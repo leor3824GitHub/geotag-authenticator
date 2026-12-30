@@ -101,12 +101,49 @@ void main() {
     expect(Directory('${directory.path}/queue').listSync(), isEmpty);
   });
 
-  test('a photo signed before cleaning existed is sent unchanged, then deleted', () async {
-    final capture = await addCapture();
+  /// Rewrites a stored record as the version before cleaning left it.
+  void makeOld(QueuedCapture capture) {
     queue.photoOf(capture).writeAsBytesSync(withSegments([segment(0xE1, exif(rotation: 1))]));
+    final record = File(queue.photoOf(capture).path.replaceFirst('.jpg', '.json'));
+    final fields = jsonDecode(record.readAsStringSync()) as Map<String, dynamic>..remove('is_cleaned');
+    record.writeAsStringSync(jsonEncode(fields));
+  }
+
+  test('a photo signed before cleaning existed is sent unchanged, then deleted', () async {
+    makeOld(await addCapture());
+    queue = newQueue();
+    await queue.load();
     await queue.sendWaiting();
+    final capture = queue.captures.single;
     expect(bodies.single, contains('SecretPhone'));
-    expect((capture.state, queue.hasSentPhoto(capture)), (CaptureState.sent, false));
+    expect((capture.state, queue.photoOf(capture).existsSync()), (CaptureState.sent, false));
+  });
+
+  test('an uncleaned photo left by a crash after sending is deleted at the next start', () async {
+    final capture = await addCapture();
+    await queue.sendWaiting();
+    makeOld(capture);
+    queue = newQueue();
+    await queue.load();
+    expect(queue.hasSentPhoto(queue.captures.single), isFalse);
+    expect(queue.photoOf(capture).existsSync(), isFalse);
+    expect(queue.captures.single.receipt!.code, 'VT-8K2M-9P');
+  });
+
+  test('keeps the photo while its receipt cannot be saved, because the code would be lost', () async {
+    final capture = await addCapture();
+    // A folder in the way makes saving the record fail, as full storage would.
+    final blocker = Directory('${queue.photoOf(capture).path.replaceFirst('.jpg', '.json')}.tmp')..createSync();
+    await queue.sendWaiting();
+    expect(capture.state, CaptureState.sent);
+    await expectLater(queue.deletePhoto(capture), throwsA(isA<FileSystemException>()));
+    await expectLater(queue.deleteSentPhotos(), throwsA(isA<FileSystemException>()));
+    expect(queue.photoOf(capture).existsSync(), isTrue);
+    blocker.deleteSync();
+    await queue.deletePhoto(capture);
+    queue = newQueue();
+    await queue.load();
+    expect(queue.captures.single.receipt!.code, 'VT-8K2M-9P');
   });
 
   test('deletes a sent photo and keeps its code', () async {

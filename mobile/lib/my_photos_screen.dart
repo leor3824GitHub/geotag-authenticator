@@ -13,6 +13,8 @@ import 'photo_export.dart';
 import 'project_choice.dart';
 import 'theme.dart';
 
+String _nameOf(Receipt receipt) => '${receipt.code}.jpg';
+
 /// The photos taken on this phone, with their codes.
 class MyPhotosScreen extends StatefulWidget {
   const MyPhotosScreen({
@@ -76,7 +78,7 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
       if (!mounted) return;
       if (!widget.queue.hasSentPhoto(capture)) return _say('The photo is no longer on this phone.');
       final receipt = capture.receipt!;
-      await hand(widget.queue.photoOf(capture), receipt, '${receipt.code}.jpg');
+      await hand(widget.queue.photoOf(capture), receipt, _nameOf(receipt));
     } on Exception {
       _say('The photo could not be shared or saved. Check free storage and try again.');
     } finally {
@@ -105,7 +107,8 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
               IconLine(
                 Icons.place_outlined,
                 context.t(
-                  'Anyone who gets the photo can look up the day and approximate place, and may connect them with you.',
+                  'Anyone who gets the photo can look up the day, the approximate place and the distance from the '
+                  'project, and may connect them with you.',
                 ),
               ),
               const SizedBox(height: 12),
@@ -226,10 +229,14 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
               _CaptureTile(
                 capture: capture,
                 queue: queue,
+                export: widget.export,
                 onChooseProject: _choosing ? null : () => unawaited(_chooseProject(capture)),
                 onShare: _exporting ? null : () => unawaited(_share(capture)),
                 onSave: _exporting ? null : () => unawaited(_savePhoto(capture)),
-                onDeletePhoto: () => unawaited(_deletePhotos('Delete this photo?', () => queue.deletePhoto(capture))),
+                onDeletePhoto: () => unawaited(_deletePhotos('Delete this photo?', () async {
+                  await queue.deletePhoto(capture);
+                  await widget.export.deleteCopies(_nameOf(capture.receipt!));
+                })),
               ),
             if (photos > 0) ...[
               const SizedBox(height: 8),
@@ -247,7 +254,10 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                   ),
                   if (photos > 1)
                     TextButton(
-                      onPressed: () => unawaited(_deletePhotos('Delete all sent photos?', queue.deleteSentPhotos)),
+                      onPressed: () => unawaited(_deletePhotos('Delete all sent photos?', () async {
+                        await queue.deleteSentPhotos();
+                        await widget.export.deleteCopies();
+                      })),
                       child: Text(context.t('Delete all sent photos')),
                     ),
                 ],
@@ -257,7 +267,7 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
             Text(
               context.t(
                 'Your phone signs the photo with its time and location, so that others can check it later. '
-                'Anyone with the code can see where and when it was taken.',
+                'Anyone with the code can see the day, the approximate place and the distance from the project.',
               ),
               style: text.bodySmall,
             ),
@@ -289,6 +299,7 @@ class _CaptureTile extends StatelessWidget {
   const _CaptureTile({
     required this.capture,
     required this.queue,
+    required this.export,
     required this.onChooseProject,
     required this.onShare,
     required this.onSave,
@@ -297,6 +308,7 @@ class _CaptureTile extends StatelessWidget {
 
   final QueuedCapture capture;
   final CaptureQueue queue;
+  final PhotoExport export;
   final VoidCallback? onChooseProject;
   final VoidCallback? onShare;
   final VoidCallback? onSave;
@@ -434,7 +446,9 @@ class _CaptureTile extends StatelessWidget {
         ],
       ),
     );
-    if ((remove ?? false) && !queue.isSigning(capture)) await queue.remove(capture);
+    if (!(remove ?? false) || queue.isSigning(capture)) return;
+    await queue.remove(capture);
+    if (capture.receipt case final receipt?) await export.deleteCopies(_nameOf(receipt));
   }
 
   Future<void> _showCode(BuildContext context, Receipt receipt) => showDialog<void>(

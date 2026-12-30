@@ -33,9 +33,9 @@ const filipino = {
   'The language settings could not be opened. Open them from your phone settings.':
       'Hindi mabuksan ang language settings. Buksan ito mula sa settings ng phone mo.',
   'Your phone signs the photo with its time and location, so that others can check it later. '
-          'Anyone with the code can see where and when it was taken.':
+          'Anyone with the code can see the day, the approximate place and the distance from the project.':
       'Sina-sign ng phone mo ang photo kasama ang oras at location nito, para ma-check ito ng iba. '
-      'Makikita ng sinumang may code kung saan at kailan ito kinunan.',
+      'Makikita ng sinumang may code ang araw, ang tinatayang lugar at ang layo nito sa project.',
   'Contract ID': 'Contract ID',
   'Enter a contract ID': 'I-type ang contract ID',
   'Another project on this contract': 'Ibang project sa contract na ito',
@@ -81,9 +81,10 @@ const filipino = {
           'is no longer an exact match.':
       'Tingnan kung may mukha, plaka ng sasakyan o numero ng bahay. Hindi ito bina-blur ng app, at hindi na eksaktong '
       'tugma ang kopyang na-edit.',
-  'Anyone who gets the photo can look up the day and approximate place, and may connect them with you.':
-      'Makikita ng sinumang makakuha ng photo kung anong araw at saan, humigit-kumulang, ito kinunan, at puwede nila '
-      'itong iugnay sa iyo.',
+  'Anyone who gets the photo can look up the day, the approximate place and the distance from the '
+          'project, and may connect them with you.':
+      'Makikita ng sinumang makakuha ng photo ang araw, ang tinatayang lugar at ang layo nito sa project, at puwede '
+      'nila itong iugnay sa iyo.',
   'Many chat apps compress photos. To keep an exact match, save the photo and send it as a file or '
           'document.':
       'Maraming chat app ang nagko-compress ng photo. Para manatiling eksaktong tugma, i-save ang photo at ipadala '
@@ -93,7 +94,7 @@ const filipino = {
       'Mananatili sa app na ito ang mga naipadalang photo hanggang burahin mo. Mabubura rin ang mga ito kapag inalis '
       'mo ang app.',
   'Delete or remove': 'Burahin o alisin',
-  'Delete photo, keep code': 'Burahin ang photo, itago ang code',
+  'Delete photo, keep code': 'Burahin ang photo, panatilihin ang code',
   'Delete this photo?': 'Burahin ang photo na ito?',
   'Delete all sent photos': 'Burahin ang lahat ng naipadalang photo',
   'Delete all sent photos?': 'Burahin ang lahat ng naipadalang photo?',

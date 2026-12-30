@@ -3,6 +3,7 @@ import 'dart:typed_data';
 const _exif = [0x45, 0x78, 0x69, 0x66, 0, 0]; // "Exif"
 const _jfif = [0x4A, 0x46, 0x49, 0x46, 0]; // "JFIF"
 const _icc = [0x49, 0x43, 0x43, 0x5F, 0x50, 0x52, 0x4F, 0x46, 0x49, 0x4C, 0x45, 0]; // "ICC_PROFILE"
+const _tables = [0xC4, 0xCC, 0xDA, 0xDB, 0xDD]; // what decoding needs besides the frame header
 const _adobe = [0x41, 0x64, 0x6F, 0x62, 0x65]; // "Adobe"
 
 /// A JPEG without its hidden details, such as the exact time, phone model, thumbnails and comments.
@@ -39,17 +40,17 @@ Uint8List cleanJpeg(Uint8List bytes) {
       }
       hasPicture = true;
     }
-    if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) hasFrame = true;
+    final isFrame = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+    hasFrame |= isFrame;
 
     if (marker == 0xE0 && _startsWith(content, _jfif) && content.length >= 14) {
       jfif ??= Uint8List.fromList([0xFF, 0xE0, 0, 16, ...content.take(12), 0, 0]); // without its thumbnail
     } else if (marker == 0xE1 && _startsWith(content, _exif)) {
       rotation ??= _rotationIn(Uint8List.sublistView(content, _exif.length));
     }
-    final isDetail = (marker >= 0xE0 && marker <= 0xEF) || marker >= 0xF0;
-    final isNeeded =
-        (marker == 0xE2 && _startsWith(content, _icc)) || (marker == 0xEE && _startsWith(content, _adobe));
-    if (!isDetail || isNeeded) {
+    if (marker == 0xEE && _startsWith(content, _adobe) && content.length >= 12) {
+      rest.add([0xFF, 0xEE, 0, 14, ...content.take(12)]); // how the colors are stored
+    } else if (isFrame || _tables.contains(marker) || (marker == 0xE2 && _startsWith(content, _icc))) {
       rest
         ..add(const [0xFF])
         ..add(Uint8List.sublistView(bytes, at + 1, end));
