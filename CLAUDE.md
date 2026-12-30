@@ -97,7 +97,7 @@ Anyone can sign a copy of someone's photo. So when the exact match is an uncheck
 - DIME pins can be wrong. `import_dime.py` drops doubtful ones (`doubtful`) and fills missing ones from the title (`from_title`); its docstring gives the rules. People report wrong pins in `backend/tools/wrong_pins.csv`. Never guess a pin from an address.
 - A project with `withdrawn_at` set came from an upload that was undone, and stays only because captures refer to it. Leave it out of every list, search and lookup by ID (`store.LISTED`).
 - A project without a usable location (`location` is null, with the reason in `location_note`) can receive captures, but they never count toward a status, because there is no location to compare. Say so; never call such a photo "outside" the project area.
-- `DISCREPANCY_FLAGGED`: at least 2 distinct phones, with captures meeting the same per-capture conditions, report `no_project` or `substandard`. This triggers manual review only.
+- `DISCREPANCY_FLAGGED`: at least 2 distinct phones, across at least 2 calendar days, with captures meeting the same per-capture conditions, report `no_project` or `substandard`. This triggers manual review only.
 
 ### Mobile
 

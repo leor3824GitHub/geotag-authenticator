@@ -74,44 +74,45 @@ def test_recycled_photo_does_not_count(submit, db, consensus):
     assert consensus() == "CORROBORATED"
 
 
-def test_near_blank_photos_do_not_count(submit, consensus):
+def test_near_blank_photos_do_not_count(submit, db, consensus):
     def blank(shade):
         out = io.BytesIO()
         Image.new("RGB", (640, 480), (shade, 0, 0)).save(out, "PNG")
         return out.getvalue()
 
-    submit(photo=blank(0), report="no_project")
-    submit(photo=blank(1), report="no_project")
-    submit(report="no_project")
+    submit_on(submit, db, DAY1, photo=blank(0), report="no_project")
+    submit_on(submit, db, DAY1, photo=blank(1), report="no_project")
+    submit_on(submit, db, DAY2, report="no_project")
     assert consensus() is None
-    submit(report="no_project")
+    submit_on(submit, db, DAY1, report="no_project")
     assert consensus() == "DISCREPANCY_FLAGGED"
 
 
-def test_recycled_photo_does_not_flag_discrepancy(submit, consensus):
-    submit(photo=make_photo(1), report="no_project")
-    submit(photo=make_photo(1), report="no_project")
+def test_recycled_photo_does_not_flag_discrepancy(submit, db, consensus):
+    submit_on(submit, db, DAY1, photo=make_photo(1), report="no_project")
+    submit_on(submit, db, DAY2, photo=make_photo(1), report="no_project")
     assert consensus() is None
 
 
 @pytest.mark.parametrize("status", ["MOCK_DEV", "UNAVAILABLE"])
-def test_a_copy_from_an_unchecked_phone_cannot_stop_an_honest_report(submit, consensus, attestor, status):
+def test_a_copy_from_an_unchecked_phone_cannot_stop_an_honest_report(submit, db, consensus, attestor, status):
     attestor.status = status
-    submit(photo=make_photo(1, quality=50), report="matches_claim")
+    submit_on(submit, db, DAY1, photo=make_photo(1, quality=50), report="matches_claim")
     attestor.status = "PASS"
     honest = submit(photo=make_photo(1), report="no_project").json()
     assert honest["status"] == "FLAGGED_DUPLICATE"  # still labeled, because the photos do look alike
+    set_received(db, honest["verification_code"], DAY1)
     assert consensus() is None
-    submit(report="no_project")
+    submit_on(submit, db, DAY2, report="no_project")
     assert consensus() == "DISCREPANCY_FLAGGED"
 
 
-def test_an_unchecked_copy_in_between_does_not_make_a_recycled_photo_count(submit, consensus, attestor):
-    submit(photo=make_photo(1), report="no_project")
+def test_an_unchecked_copy_in_between_does_not_make_a_recycled_photo_count(submit, db, consensus, attestor):
+    submit_on(submit, db, DAY1, photo=make_photo(1), report="no_project")
     attestor.status = "UNAVAILABLE"
-    submit(photo=make_photo(1), report="no_project")
+    submit_on(submit, db, DAY1, photo=make_photo(1), report="no_project")
     attestor.status = "PASS"
-    submit(photo=make_photo(1), report="no_project")
+    submit_on(submit, db, DAY2, photo=make_photo(1), report="no_project")
     assert consensus() is None
 
 
@@ -137,41 +138,52 @@ def test_positions_shared_with_the_phone(submit, position):
     assert submit(**fields).json()["capture"]["within_geofence"] is position["within"]
 
 
-def test_discrepancy_needs_two_devices(submit, consensus):
+def test_discrepancy_needs_two_devices(submit, db, consensus):
     device = Device()
-    submit(device, report="no_project")
-    submit(device, report="substandard")
+    submit_on(submit, db, DAY1, device, report="no_project")
+    submit_on(submit, db, DAY2, device, report="substandard")
     assert consensus() is None
-    submit(report="substandard")
+    submit_on(submit, db, DAY2, report="substandard")
     assert consensus() == "DISCREPANCY_FLAGGED"
 
 
-def test_one_phone_with_a_new_key_is_still_one_phone(submit, consensus):
-    phone = Device().phone_id_hash  # clearing the app's data makes a new key, but not a new phone
-    submit(report="no_project", phone_id_hash=phone)
-    submit(report="no_project", phone_id_hash=phone)
+def test_discrepancy_needs_two_manila_days(submit, db, consensus):
+    # One Manila day that spans two UTC days.
+    submit_on(submit, db, "2026-01-10T01:00+08", report="no_project")
+    submit_on(submit, db, "2026-01-10T23:59+08", report="no_project")
     assert consensus() is None
-    submit(report="no_project")
+    submit_on(submit, db, "2026-01-11T00:00+08")  # another day, but no discrepancy
+    assert consensus() is None
+    submit_on(submit, db, "2026-01-11T00:00+08", report="substandard")
+    assert consensus() == "DISCREPANCY_FLAGGED"
+
+
+def test_one_phone_with_a_new_key_is_still_one_phone(submit, db, consensus):
+    phone = Device().phone_id_hash  # clearing the app's data makes a new key, but not a new phone
+    submit_on(submit, db, DAY1, report="no_project", phone_id_hash=phone)
+    submit_on(submit, db, DAY2, report="no_project", phone_id_hash=phone)
+    assert consensus() is None
+    submit_on(submit, db, DAY2, report="no_project")
     assert consensus() == "DISCREPANCY_FLAGGED"
 
 
 @pytest.mark.parametrize("missing", [None, ...], ids=["null", "older app"])
-def test_a_capture_without_a_phone_id_is_stored_but_does_not_count(submit, consensus, missing):
-    for _ in range(2):
-        assert submit(report="no_project", phone_id_hash=missing).status_code == 201
+def test_a_capture_without_a_phone_id_is_stored_but_does_not_count(submit, db, consensus, missing):
+    for day in (DAY1, DAY2):
+        submit_on(submit, db, day, report="no_project", phone_id_hash=missing)
     assert consensus() is None
 
 
-def test_offline_reports_do_not_flag_discrepancy(submit, consensus):
-    submit(offline=True, report="no_project")
-    submit(offline=True, report="no_project")
+def test_offline_reports_do_not_flag_discrepancy(submit, db, consensus):
+    submit_on(submit, db, DAY1, offline=True, report="no_project")
+    submit_on(submit, db, DAY2, offline=True, report="no_project")
     assert consensus() is None
 
 
 def test_discrepancy_leads_when_both_hold(client, submit, db, consensus):
     for day in (DAY1, DAY1, DAY2):
         submit_on(submit, db, day)
-    submit(report="no_project")
-    submit(report="no_project")
+    submit_on(submit, db, DAY1, report="no_project")
+    submit_on(submit, db, DAY2, report="no_project")
     assert consensus() == "DISCREPANCY_FLAGGED"
     assert client.get("/v1/projects/SAMPLE-0001").json()["consensus"]["corroborated"] is True

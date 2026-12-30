@@ -562,7 +562,7 @@ const FIL = {
   "No project was found at the site": "Walang nakitang project sa site",
   "The work appears substandard": "Mukhang kulang sa kalidad ang gawa",
   "Corroborated: at least 3 devices, over 2 or more days, reported that the project matches its record.": "Corroborated: hindi bababa sa 3 device, sa 2 o higit pang magkaibang araw, ang nag-report na tugma ang project sa record nito.",
-  "Flagged for manual review: at least 2 devices reported a discrepancy. This is not a finding of wrongdoing.": "Para sa manual review: hindi bababa sa 2 device ang nag-report ng pagkakaiba sa record. Hindi ito nangangahulugang may ginawang mali ang sinuman.",
+  "Flagged for manual review: at least 2 devices, over 2 or more days, reported a discrepancy. This is not a finding of wrongdoing.": "Para sa manual review: hindi bababa sa 2 device, sa 2 o higit pang magkaibang araw, ang nag-report ng pagkakaiba sa record. Hindi ito nangangahulugang may ginawang mali ang sinuman.",
   "No public status yet: there are not enough eligible captures.": "Wala pang public status: kulang pa ang mga photo na puwedeng bilangin.",
   "Open the source record": "Buksan ang source record",
   "Source: {source}, copied on {date}. This copy may be out of date.": "Source: {source}, kinopya noong {date}. Puwedeng luma na ang kopyang ito.",
@@ -628,7 +628,7 @@ const FIL = {
   "The link could not be copied. Copy it from the address bar.": "Hindi nakopya ang link. Kopyahin ito mula sa address bar.",
   "How a project gets a status": "Paano nagkakaroon ng status ang project",
   "Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.": "Binibilang lang ang mga photo na kinunan habang online, malapit sa naka-record na location, gamit ang phone na pumasa sa integrity check.",
-  "Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.": "Para maging Corroborated, kailangang may hindi bababa sa 3 device na nag-report na tugma ang project, sa 2 o higit pang magkaibang araw. Kapag 2 device ang nag-report ng pagkakaiba, dadaan ito sa manual review. Alinman dito ay hindi finding tungkol sa sinumang tao o kumpanya.",
+  "Corroborated needs matching reports from at least 3 devices over 2 or more days. Reports of a discrepancy from at least 2 devices over 2 or more days lead to a manual review. Neither is a finding about any person or company.": "Para maging Corroborated, kailangang may hindi bababa sa 3 device na nag-report na tugma ang project, sa 2 o higit pang magkaibang araw. Kapag hindi bababa sa 2 device, sa 2 o higit pang magkaibang araw, ang nag-report ng pagkakaiba, dadaan ito sa manual review. Alinman dito ay hindi finding tungkol sa sinumang tao o kumpanya.",
   "The recorded location is copied from the source and may be approximate.": "Kinopya mula sa source ang naka-record na location, at puwedeng tantiya lang ito.",
   "Open the location in OpenStreetMap": "Buksan ang location sa OpenStreetMap",
   "The server could not be reached. Check your connection and try again.": "Hindi maabot ang server. I-check ang internet connection mo at subukan ulit.",
@@ -840,7 +840,7 @@ const REPORTS = {
 };
 const CONSENSUS = {
   CORROBORATED: "Corroborated: at least 3 devices, over 2 or more days, reported that the project matches its record.",
-  DISCREPANCY_FLAGGED: "Flagged for manual review: at least 2 devices reported a discrepancy. This is not a finding of wrongdoing.",
+  DISCREPANCY_FLAGGED: "Flagged for manual review: at least 2 devices, over 2 or more days, reported a discrepancy. This is not a finding of wrongdoing.",
 };
 
 // Page content comes from the API, so it is only ever inserted as text.
@@ -1363,7 +1363,7 @@ function showProject(view) {
       el("details", {},
         el("summary", { textContent: t("How a project gets a status") }),
         el("p", { textContent: t("Only photos taken online, near the recorded location, on a phone that passed an integrity check are counted.") }),
-        el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Two devices reporting a discrepancy lead to a manual review. Neither is a finding about any person or company.") }))),
+        el("p", { textContent: t("Corroborated needs matching reports from at least 3 devices over 2 or more days. Reports of a discrepancy from at least 2 devices over 2 or more days lead to a manual review. Neither is a finding about any person or company.") }))),
     ...(p.withdrawn ? [] : [sourceFacts(p)])); // the source may never have listed it
   drawProject(p);
 }
