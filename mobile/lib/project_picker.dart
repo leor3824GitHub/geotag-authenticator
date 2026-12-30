@@ -7,6 +7,7 @@ import 'api.dart';
 import 'geo.dart';
 import 'language.dart';
 import 'manifest.dart';
+import 'marks.dart';
 import 'project_choice.dart';
 
 /// What was picked. The target is null for "no project".
@@ -100,7 +101,7 @@ class _ProjectPickerState extends State<ProjectPicker> {
   Widget build(BuildContext context) => FractionallySizedBox(
     heightFactor: .9,
     child: Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -135,6 +136,8 @@ class _ProjectPickerState extends State<ProjectPicker> {
                 for (final p in _projects)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
+                    minLeadingWidth: 22,
+                    leading: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
                     title: Text(p.name),
                     subtitle: Text(
                       [

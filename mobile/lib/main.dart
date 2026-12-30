@@ -13,6 +13,7 @@ import 'home_screen.dart';
 import 'language.dart';
 import 'location.dart';
 import 'saved_projects.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +22,8 @@ Future<void> main() async {
   final api = Api(apiBaseUrl, http.Client());
   final support = await getApplicationSupportDirectory();
   final queue = CaptureQueue(Directory('${support.path}/captures'), api, trust);
-  await queue.load();
+  final appearance = Appearance(File('${support.path}/appearance'));
+  await Future.wait([queue.load(), appearance.load()]);
   runApp(
     CaptureApp(
       api: api,
@@ -29,12 +31,13 @@ Future<void> main() async {
       trust: trust,
       saved: SavedProjects(File('${support.path}/nearby_projects.json')),
       location: PhoneLocation(),
+      appearance: appearance,
     ),
   );
 }
 
 class CaptureApp extends StatelessWidget {
-  const CaptureApp({
+  CaptureApp({
     super.key,
     required this.api,
     required this.queue,
@@ -42,32 +45,40 @@ class CaptureApp extends StatelessWidget {
     required this.saved,
     required this.location,
     this.tiles,
-  });
+    Appearance? appearance,
+  }) : appearance = appearance ?? Appearance();
 
   final Api api;
   final CaptureQueue queue;
   final DeviceTrust trust;
   final SavedProjects saved;
   final LocationSource location;
+  final Appearance appearance;
 
   /// Replaces the map images in tests.
   final TileProvider? tiles;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'GeoTag Capture',
-    supportedLocales: supportedLanguages,
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    localeListResolutionCallback: resolveLanguage,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF12343B),
-        primary: const Color(0xFF12343B),
-        error: const Color(0xFF8A4B00),
-        surface: Colors.white,
-      ),
-      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: appearance,
+    builder: (context, mode, home) => MaterialApp(
+      title: 'GeoTag Capture',
+      supportedLocales: supportedLanguages,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localeListResolutionCallback: resolveLanguage,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      themeMode: mode,
+      home: home,
     ),
-    home: HomeScreen(api: api, queue: queue, trust: trust, saved: saved, location: location, tiles: tiles),
+    child: HomeScreen(
+      api: api,
+      queue: queue,
+      trust: trust,
+      saved: saved,
+      location: location,
+      appearance: appearance,
+      tiles: tiles,
+    ),
   );
 }

@@ -26,6 +26,10 @@ extension Translate on BuildContext {
 const filipino = {
   // Home
   'Change language': 'Palitan ang wika',
+  'Appearance': 'Itsura',
+  'Same as phone': 'Gaya ng sa phone',
+  'Light': 'Maliwanag',
+  'Dark': 'Madilim',
   'The language settings could not be opened. Open them from your phone settings.':
       'Hindi mabuksan ang language settings. Buksan ito mula sa settings ng phone mo.',
   'Your phone signs the photo with its time and location, so that others can check it later. '
@@ -59,6 +63,15 @@ const filipino = {
       'Offline capture: mas mababa ang tiwala rito, at hindi ito binibilang sa public status',
   'Resembles an earlier photo': 'Kahawig ng mas naunang photo',
   'Remove from this phone': 'Alisin sa phone na ito',
+  'Remove from this phone?': 'Alisin sa phone na ito?',
+  'Keep the code {code} if you still need it. The signed record stays on the server.':
+      'Itago ang code na {code} kung kailangan mo pa ito. Mananatili sa server ang signed record.',
+  'This photo was not accepted. Removing it deletes it for good.':
+      'Hindi tinanggap ang photo na ito. Kapag inalis, tuluyan na itong mabubura.',
+  'Remove': 'Alisin',
+  'Show QR code': 'Ipakita ang QR code',
+  'Copy link': 'Kopyahin ang link',
+  'Link copied.': 'Nakopya na ang link.',
   'QR code for {code}': 'QR code para sa {code}',
   'Close': 'Isara',
 

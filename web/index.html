@@ -7,162 +7,311 @@
 <meta name="description" content="Check whether a photo of a Philippine public works project matches a signed, on-site capture.">
 <!-- OpenStreetMap needs a referrer; this sends only the origin, never the verification code. -->
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='8' width='14' height='14' fill='%231b57b5'/%3E%3Ccircle cx='16' cy='8' r='6.5' fill='%23c81e64' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<script>
+  // Before the first paint: the visitor's choice, or else the device's setting.
+  document.documentElement.dataset.theme = (() => {
+    try { if (/^(dark|light)$/.test(localStorage.getItem("theme"))) return localStorage.getItem("theme"); } catch { /* storage is blocked */ }
+    return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  })();
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
+  /* Colors. Dark mode replaces the values, never the names. */
   :root {
+    color-scheme: light;
     --ink: #12343b;
     --muted: #4c666c;
-    --concrete: #e6ebea;
     --paper: #ffffff;
-    --record: #1b57b5; /* the project's recorded location */
-    --photo: #c81e64;  /* the photo's reported location: surveyor's flagging tape */
+    --ground: #edf2f1;  /* quiet areas inside a page */
+    --line: #bccaca;
+    --edge: #667f84;    /* borders of things to press or fill in */
+    --action: #12343b;
+    --action-over: #1e4c56;
+    --on-action: #ffffff;
+    --record: #1b57b5;  /* the project's recorded location */
+    --photo: #c81e64;   /* the photo's reported location: surveyor's flagging tape */
+    --photo-ground: #fbe4ee;
     --caution: #8a4b00;
+    --caution-ground: #fdf3e1;
+    --shade: rgb(18 52 59 / .22);
     --sign: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+    --text: "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    --bar: 3.5rem;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #e4eeec;
+    --muted: #a3b9bb;
+    --paper: #10242a;
+    --ground: #1a333a;
+    --line: #35525a;
+    --edge: #7d989c;
+    --action: #d3e6e3;
+    --action-over: #ffffff;
+    --on-action: #10242a;
+    --record: #86b4ff;
+    --photo: #ff86b1;
+    --photo-ground: #42202f;
+    --caution: #f4bd6a;
+    --caution-ground: #35290f;
+    --shade: rgb(0 0 0 / .5);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body {
-    margin: 0; min-height: 100vh; display: grid; grid-template: auto 1fr / minmax(23rem, 28rem) 1fr;
-    color: var(--ink); background: var(--paper); font: 1rem/1.5 "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    margin: 0; min-height: 100vh; display: grid; grid-template: var(--bar) 1fr / minmax(24rem, 30rem) 1fr;
+    color: var(--ink); background: var(--paper); font: 1rem/1.5 var(--text);
   }
-  .panel { padding: 1.5rem 1.75rem 2.5rem; min-width: 0; }
-  nav { display: flex; gap: 1.5rem; padding: .5rem 1.75rem 0; border-bottom: 1px solid #b9c5c6; }
-  nav a {
-    padding: .7rem 0 .6rem; border-bottom: 4px solid transparent; margin-bottom: -1px;
-    color: var(--muted); font-weight: 600; text-decoration: none;
-  }
-  nav a:hover { color: var(--ink); }
-  nav a[aria-current] { color: var(--ink); border-color: var(--ink); }
-  #lang { margin: .4rem 0 .4rem auto; padding: .3rem .7rem; font-size: .9rem; }
-  #map { grid-area: 1 / 2 / 3 / 3; position: sticky; top: 0; height: 100vh; background: var(--concrete); z-index: 0; }
-  h1, h2 { font-family: var(--sign); line-height: 1.15; margin: 0; text-wrap: balance; }
-  h1 { font-size: 2rem; }
-  h2 { font-size: 1.6rem; }
-  h3 { font-size: 1rem; margin: 1.5rem 0 .35rem; }
+  h1, h2, h3 { font-family: var(--sign); line-height: 1.2; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+  h1 { font-size: 2rem; line-height: 1.15; }
+  h2 { font-size: 1.65rem; }
+  h3 { font-size: 1.2rem; }
   p { margin: .6rem 0; }
   p:empty { margin: 0; }
   a { color: var(--record); }
   :focus-visible { outline: 3px solid var(--record); outline-offset: 2px; }
-  h1:focus, h2:focus { outline: none; }
-
-  .drop {
-    display: block; margin: 1.5rem 0 .4rem; padding: 1.6rem 1rem; text-align: center; cursor: pointer;
-    background: var(--concrete); border: 2px dashed var(--muted); border-radius: 6px;
-  }
-  .drop strong { display: block; font: 700 1.25rem/1.3 var(--sign); }
-  .drop:hover, .drop.over { border-color: var(--photo); }
-  .drop.over { background: #fbe4ee; }
-  .drop:focus-within { outline: 3px solid var(--record); outline-offset: 2px; }
-  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  h1:focus, h2:focus, #count:focus { outline: none; }
+  h1, h2 { scroll-margin-top: calc(var(--bar) + 1rem); }
   .note { color: var(--muted); font-size: .9rem; }
 
-  form { margin-top: 1.25rem; }
+  /* Header */
+  .bar {
+    grid-column: 1 / 3; position: sticky; top: 0; z-index: 3; display: flex; align-items: stretch; gap: 1.75rem;
+    height: var(--bar); padding: 0 1.75rem; background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: .6rem; font: 700 1.15rem/1 var(--sign); color: inherit; text-decoration: none; }
+  .brand svg { width: 1.6rem; height: 1.6rem; }
+  .bar nav { display: flex; gap: 1.5rem; }
+  .bar nav a {
+    display: flex; align-items: center; padding-top: 4px; border-bottom: 4px solid transparent; margin-bottom: -1px;
+    color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap;
+  }
+  .bar nav a:hover { color: var(--ink); }
+  .bar nav a[aria-current] { color: var(--ink); border-color: var(--ink); }
+  .bar .settings { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+  .bar button { min-height: 2.25rem; padding: .3rem .7rem; font-size: .9rem; }
+  #theme { width: 2.5rem; padding: 0; display: grid; place-items: center; }
+  #theme svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  :root[data-theme="dark"] #theme .moon, :root:not([data-theme="dark"]) #theme .sun { display: none; }
+  body.waiting .bar::after {
+    content: ""; position: absolute; left: 0; bottom: -2px; width: 30%; height: 3px; background: var(--photo);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body.waiting .bar::after { animation: travel 1.1s ease-in-out infinite alternate; }
+  }
+  @keyframes travel { to { left: 70%; } }
+
+  .panel { padding: 1.75rem 1.75rem 2.5rem; min-width: 0; }
+  #map { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); background: var(--ground); z-index: 0; }
+
+  /* Controls */
+  button, .row input, select { border-radius: 5px; }
+  button {
+    min-height: 2.75rem; padding: .5rem 1rem; font: 600 1rem var(--text); cursor: pointer;
+    color: var(--on-action); background: var(--action); border: 1px solid var(--action);
+  }
+  button:hover { background: var(--action-over); }
+  button:disabled { opacity: .6; cursor: default; }
+  button.quiet { color: var(--ink); background: var(--paper); border-color: var(--edge); }
+  button.quiet:hover { background: var(--ground); }
+  button.link {
+    min-height: 0; padding: .2rem 0; font-size: inherit; color: var(--record); background: none; border: 0; text-decoration: underline;
+  }
+  #near[aria-pressed="true"], #near[aria-pressed="true"]:hover { color: var(--paper); background: var(--record); border-color: var(--record); }
   form label { display: block; font-weight: 600; margin-bottom: .3rem; }
   .row { display: flex; gap: .5rem; }
-  .row input, select {
-    flex: 1; min-width: 0; padding: .55rem .7rem; font: 1.1rem var(--sign); letter-spacing: .04em;
-    color: inherit; border: 1px solid var(--muted); border-radius: 4px;
-  }
-  button {
-    padding: .55rem 1rem; font: 600 1rem "Segoe UI", Roboto, sans-serif; cursor: pointer;
-    color: #fff; background: var(--ink); border: 0; border-radius: 4px;
-  }
-  button:hover { background: #1e4c56; }
-  button.quiet { color: var(--ink); background: none; border: 1px solid var(--muted); }
-  button.quiet:hover { background: var(--concrete); }
-  button.link { padding: .2rem 0; font-size: inherit; color: var(--record); background: none; text-decoration: underline; }
-  button[aria-pressed="true"], button[aria-pressed="true"]:hover { color: #fff; background: var(--record); border-color: var(--record); }
-
-  select { width: 100%; padding: .45rem .5rem; font: inherit; letter-spacing: 0; background: var(--paper); }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .75rem; margin-top: 1rem; }
-  .choices > div { min-width: 0; }
-  .choices label { margin-bottom: .15rem; font-size: .9rem; }
-  #filters .actions { margin: 1rem 0 0; }
-  #toggle, #pull { display: none; }
-  #count:focus { outline: none; }
-  #count { color: var(--ink); font-weight: 600; }
-  #list[aria-busy="true"] { opacity: .55; }
-
-  #found ul { list-style: none; margin: .5rem 0 0; padding: 0; }
-  #found li { border-top: 1px solid #b9c5c6; }
-  #found li a { display: block; padding: .8rem 0; color: inherit; text-decoration: none; }
-  #found li a:hover strong { text-decoration: underline; }
-  #found strong, #found span { display: block; overflow-wrap: anywhere; }
+  .row input, select { flex: 1; min-width: 0; min-height: 2.75rem; color: inherit; background: var(--paper); border: 1px solid var(--edge); }
+  .row input { padding: .5rem .75rem; font: 1.1rem var(--sign); letter-spacing: .04em; }
+  #q { font: 1rem var(--text); letter-spacing: 0; }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  select { width: 100%; padding: .45rem .5rem; font: inherit; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
+  .actions:empty { margin: 0; }
   summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
+
+  /* Check a photo */
+  .drop {
+    display: block; margin: 1.5rem 0 .5rem; padding: 2rem 1rem; text-align: center; cursor: pointer;
+    background: var(--ground); border: 2px dashed var(--edge); border-radius: 10px;
+  }
+  .drop svg { display: block; width: 2.75rem; height: 2.75rem; margin: 0 auto .6rem; fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; }
+  .drop svg circle { fill: var(--photo); stroke: none; }
+  .drop strong { display: block; font: 700 1.3rem/1.3 var(--sign); }
+  .drop:hover, .drop.over { border-color: var(--photo); }
+  .drop.over { background: var(--photo-ground); }
+  .drop:focus-within { outline: 3px solid var(--record); outline-offset: 2px; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .touch { display: none; }
   @media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
+  #lookup { margin-top: 1.5rem; }
+  #guide { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  #guide dl { display: block; margin: .75rem 0 0; }
+  #guide dt { color: inherit; font-weight: 600; }
+  #guide dd { margin: 0 0 .8rem; color: var(--muted); font-size: .95rem; }
+  /* Once there is a result it comes first, and the form becomes the way to check another. */
+  #result:not([hidden]) ~ #check { margin-top: 2rem; padding-top: 1.5rem; border-top: 4px solid var(--ink); }
+  #result:not([hidden]) ~ #check h1 { font-size: 1.3rem; }
+  #result:not([hidden]) ~ #check :is(#intro, #guide) { display: none; }
+  #result:not([hidden]) ~ #check .drop { margin-top: .9rem; padding: 1rem; }
+  #result:not([hidden]) ~ #check .drop svg { display: none; }
 
-  #result { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 4px solid var(--ink); }
-  .block { margin-top: 1.25rem; padding: 1rem 1.1rem; border: 1px solid #b9c5c6; border-radius: 6px; }
-  .block > h3 { margin-top: 0; font: 700 1.25rem/1.2 var(--sign); }
-  .block.source { background: #f3f6f5; }
-  .captures { list-style: none; margin: .75rem 0; padding: 0; }
-  .captures > li { padding: .6rem 0; border-top: 1px solid #b9c5c6; }
-  .captures .checks { margin: .25rem 0 0; font-size: .9rem; }
-  .browsing #result { margin-top: 0; padding-top: 0; border: 0; }
-  #preview { display: block; max-width: 100%; max-height: 11rem; margin-bottom: 1rem; border-radius: 4px; }
-  .status { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; }
-  .checks { list-style: none; margin: 1rem 0; padding: 0; }
+  /* Result */
+  #back { display: inline-block; margin-bottom: .75rem; font-weight: 600; }
+  #preview { display: block; max-width: 100%; max-height: 13rem; margin-bottom: 1rem; border-radius: 6px; }
+  #tally:not(:empty) {
+    display: inline-block; margin: .6rem 0 0; padding: .15rem .65rem; font-weight: 600;
+    color: var(--caution); background: var(--caution-ground); border-radius: 4px;
+  }
+  .status { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+  .block { margin-top: 1.25rem; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 8px; }
+  .block.source { background: var(--ground); border-color: transparent; }
+  .block > :first-child { margin-top: 0; }
+  .block > :last-child { margin-bottom: 0; }
+  .checks { list-style: none; margin: .75rem 0; padding: 0; }
   .checks li { position: relative; padding: .3rem 0 .3rem 1.8rem; }
   .checks li::before { position: absolute; left: .1rem; font-weight: 700; content: "✓"; }
   .checks li.caution { color: var(--caution); }
-  .checks li.caution::before { content: "!"; left: .3rem; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; margin: .5rem 0; }
+  .checks li.caution::before { content: "!"; left: .4rem; }
+  .checks.cautions { padding: .5rem .9rem; background: var(--caution-ground); border-radius: 8px; }
+  .checks a { color: inherit; font-weight: 600; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: .75rem 0; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
   .key::before { content: ""; display: inline-block; width: .75rem; height: .75rem; margin-right: .45rem; }
   .key.record::before { background: var(--record); }
   .key.photo::before { background: var(--photo); border-radius: 50%; }
-  footer { margin-top: 2rem; }
+  .captures { list-style: none; margin: .75rem 0; padding: 0; }
+  .captures > li { padding: .75rem 0; border-top: 1px solid var(--line); }
+  .captures > li > a { font: 700 1.1rem var(--sign); letter-spacing: .03em; }
+  .captures time { float: right; color: var(--muted); font-size: .9rem; }
+  .captures .checks { margin: .25rem 0 0; font-size: .9rem; }
 
-  .pin { border: 2px solid #fff; box-shadow: 0 0 0 1px var(--ink); }
+  /* The site line: how far the photo was from the record, against the area that is allowed. */
+  .siteline { position: relative; height: 5.4rem; margin: 1.25rem .6rem .25rem; font-size: .85rem; line-height: 1.2; }
+  .siteline i { position: absolute; top: 2.4rem; }
+  .siteline .track { left: 0; right: 0; height: 0; margin-top: -1px; border-top: 2px dashed var(--edge); }
+  .siteline .area { left: 0; height: 1.5rem; margin-top: -.75rem; background: var(--record); opacity: .22; border-radius: 0 3px 3px 0; }
+  .siteline .margin { height: 1.5rem; margin-top: -.75rem; border: 2px dashed var(--record); border-left: 0; opacity: .7; border-radius: 0 3px 3px 0; }
+  .siteline .at { width: 1.1rem; height: 1.1rem; margin: -.55rem 0 0 -.55rem; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink); }
+  .siteline .at.record { left: 0; background: var(--record); }
+  .siteline .at.photo { background: var(--photo); border-radius: 50%; }
+  .siteline span { position: absolute; white-space: nowrap; }
+  .siteline .from { left: -.55rem; top: 3.7rem; color: var(--muted); }
+  .siteline .to { top: .5rem; font-weight: 600; }
+  .siteline .limit { top: 3.7rem; color: var(--muted); }
+
+  /* Find a project */
+  #search { margin-top: 1rem; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .6rem; }
+  .tools button { min-height: 2.4rem; padding: .3rem .8rem; font-size: .95rem; }
+  #chips { display: contents; }
+  #chips button { max-width: 100%; text-align: left; color: var(--ink); background: var(--ground); border-color: transparent; }
+  #chips button:hover { border-color: var(--edge); }
+  #chips button::after { content: "×"; margin-left: .5rem; font-weight: 700; }
+  .tools details { font-size: .9rem; color: var(--muted); }
+  .tools details[open] { flex-basis: 100%; }
+  .tools summary { font-weight: 400; text-decoration: underline; list-style: none; }
+  .tools summary::-webkit-details-marker { display: none; }
+  .tools details p { margin: 0 0 .4rem; }
+  #filters { margin-top: .75rem; padding: .9rem 1rem 1rem; background: var(--ground); border-radius: 8px; }
+  #filters:not(.open) { display: none; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem .75rem; }
+  .choices > div { min-width: 0; }
+  .choices label { margin-bottom: .15rem; font-size: .9rem; }
+  #pull { display: none; }
+  #found { margin-top: 1.1rem; }
+  #count { margin: 0; font: 700 1.2rem/1.3 var(--sign); }
+  #notes p { margin: .25rem 0; }
+  #list { list-style: none; margin: .75rem 0 0; padding: 0; }
+  #list[aria-busy="true"] { opacity: .55; }
+  #list li { border-top: 1px solid var(--line); }
+  #list a {
+    display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0 .6rem; margin: 0 -.75rem; padding: .85rem .75rem;
+    color: inherit; text-decoration: none; border-radius: 6px;
+  }
+  #list a:hover { background: var(--ground); }
+  #list strong { display: block; line-height: 1.35; overflow-wrap: anywhere; }
+  #list .note { display: block; overflow-wrap: anywhere; }
+  #list .has { font-weight: 600; color: var(--ink); }
+  #list .no-place { color: var(--caution); }
+  #list .away { font: 600 .95rem/1.5 var(--sign); white-space: nowrap; }
+  #list i { margin-top: .2rem; }
+  footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+
+  /* Short messages, in sight wherever the page is scrolled to. */
+  #busy {
+    position: fixed; z-index: 4; left: 50%; bottom: 1.25rem; transform: translateX(-50%); width: max-content; max-width: min(26rem, calc(100vw - 2rem));
+    margin: 0; padding: .7rem 1.1rem; color: var(--on-action); background: var(--action); border-radius: 6px; box-shadow: 0 4px 16px var(--shade);
+  }
+  #busy:empty { padding: 0; }
+
+  /* Map */
+  :root[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.85) saturate(.7); }
+  .leaflet-container { font: .85rem/1.4 var(--text); }
+  .leaflet-container a { color: var(--record); }
+  .leaflet-bar { border-color: var(--edge) !important; }
+  .leaflet-bar a, .leaflet-bar a:hover, .leaflet-bar a.leaflet-disabled { color: var(--ink); background: var(--paper); border-color: var(--line); }
+  .leaflet-container .leaflet-control-attribution { color: var(--ink); background: var(--paper); }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { color: var(--ink); background: var(--paper); border-color: var(--paper); box-shadow: 0 2px 10px var(--shade); }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+  .leaflet-tooltip { font-weight: 600; }
+  .leaflet-tooltip-top::before { border-top-color: var(--paper); }
+  .leaflet-tooltip-bottom::before { border-bottom-color: var(--paper); }
+  .record-area { stroke: var(--record); fill: var(--record); }
+  .photo-area { stroke: var(--photo); fill: var(--photo); }
+  .between { stroke: var(--ink); }
+  .pin { border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink); }
   .pin.record { background: var(--record); }
   .pin.photo { background: var(--photo); border-radius: 50%; }
 
   /* Found projects. A filled square with a round badge has signed photos; a hollow one has none. */
   .site {
     position: relative; display: grid; place-items: center; width: 24px; height: 24px;
-    font: 700 .8rem/1 var(--sign); color: var(--ink); background: #fff;
-    border: 4px solid var(--record); box-shadow: 0 0 0 1px #fff;
+    font: 700 .8rem/1 var(--sign); color: var(--ink); background: var(--paper);
+    border: 4px solid var(--record); box-shadow: 0 0 0 1px var(--paper);
   }
-  .site.photos { color: #fff; background: var(--record); }
+  .site.photos { color: var(--paper); background: var(--record); }
   .site.photos::after {
     content: ""; position: absolute; top: -10px; right: -10px; width: 13px; height: 13px;
-    background: var(--photo); border: 2px solid #fff; border-radius: 50%;
+    background: var(--photo); border: 2px solid var(--paper); border-radius: 50%;
   }
+  .site.small { width: 16px; height: 16px; border-width: 3px; }
+  .site.small.photos::after { top: -8px; right: -8px; width: 11px; height: 11px; }
+  .site.small.nowhere { border: 2px dashed var(--edge); }
   .cluster {
-    display: grid; place-items: center; font: 700 .95rem/1 var(--sign); color: #fff; background: var(--ink);
-    border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink);
+    display: grid; place-items: center; font: 700 .95rem/1 var(--sign); color: var(--on-action); background: var(--action);
+    border: 2px solid var(--paper); border-radius: 50%; box-shadow: 0 0 0 1px var(--action);
   }
   .here { list-style: none; margin: 0; padding: 0; font-size: .95rem; }
   .here li + li { margin-top: .6rem; }
   .here a { display: block; font-weight: 600; }
   .here .note { display: block; }
-  .legend { padding: .5rem .7rem; font-size: .85rem; color: var(--ink); background: #fff; border-radius: 4px; }
+  .legend { padding: .5rem .7rem; color: var(--ink); background: var(--paper); border-radius: 6px; box-shadow: 0 2px 10px var(--shade); }
   .legend div { display: flex; align-items: center; gap: .7rem; padding: .15rem 0; }
   .legend i { flex: none; font-style: normal; transform: scale(.75); }
   .legend .cluster { width: 24px; height: 24px; }
   .legend summary { padding: 0; }
   .site-name { width: max-content; max-width: 16rem; white-space: normal; }
   .legend p:not(:empty) { margin: .3rem 0 0; color: var(--caution); }
+  #searcharea { box-shadow: 0 2px 10px var(--shade); }
   body:not(.finding) .legend, body:not(.finding) #searcharea { display: none; }
 
+  @media (max-width: 68rem) and (min-width: 52.01rem) { .brand span { display: none; } }
   @media (max-width: 52rem) {
     body { display: flex; flex-direction: column; }
-    nav { padding: .25rem 1.1rem 0; gap: 1.1rem; }
+    .bar { flex: none; gap: 1.1rem; padding: 0 1.1rem; }
+    .bar nav { gap: 1.1rem; }
+    .brand { display: none; }
     .panel { padding: 1.25rem 1.1rem 2rem; }
-    #map { position: relative; height: 60vh; flex: none; }
-    /* A project's map comes before its details. */
-    body.browsing #map { height: 36vh; }
-    body.browsing .panel { order: 1; }
+    /* A map comes before the details it belongs to. */
+    #map { position: relative; top: 0; height: 36vh; flex: none; }
+    .panel { order: 1; }
     body:not(.located) #map { display: none; }
 
     /* Finding a project: the search on top, then the map, and a list to pull up over it. */
-    .finding #toggle { display: block; flex: none; }
-    .finding #filters:not(.open) { display: none; }
     .finding.located { --peek: 6.2rem; height: 100vh; height: 100dvh; overflow: hidden; }
     .finding.located .panel { display: contents; }
     .finding.located #projects { padding: .6rem 1.1rem; max-height: 65%; overflow-y: auto; }
@@ -170,24 +319,32 @@
       position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
     }
     .finding.located #search { margin: 0; }
-    .finding.located #map { flex: 1; height: auto; min-height: 0; margin-bottom: var(--peek); }
+    .finding.located #map { order: 1; flex: 1; height: auto; min-height: 0; margin-bottom: var(--peek); }
     .finding.located #sheet {
       position: fixed; z-index: 2; inset: auto 0 0; height: var(--peek); padding: 0 1.1rem 1rem; overflow: hidden;
-      background: var(--paper); border-top: 1px solid var(--muted); border-radius: 12px 12px 0 0;
-      box-shadow: 0 -2px 12px rgb(18 52 59 / .2);
+      background: var(--paper); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+      box-shadow: 0 -2px 12px var(--shade);
     }
     .finding.located #sheet.open { height: 72vh; height: 72dvh; overflow-y: auto; }
     .finding.located #pull {
       display: block; position: sticky; top: 0; z-index: 1; width: 100%; min-height: 2.75rem; padding: .9rem 0 .3rem;
-      color: var(--record); background: var(--paper); border-radius: 0; touch-action: none;
+      color: var(--record); background: var(--paper); border: 0; border-radius: 0; touch-action: none;
     }
     #pull::before {
       content: ""; position: absolute; top: .4rem; left: calc(50% - 1.25rem); width: 2.5rem; height: .25rem;
-      background: var(--muted); border-radius: 1rem;
+      background: var(--edge); border-radius: 1rem;
     }
+    .finding.located #found { margin: 0; }
     .finding.located #count { margin: .2rem 0; }
     /* Out of sight below the fold, so also out of reach of the keyboard. */
     .finding.located #sheet:not(.open):not(.dragged) :is(#found > :not(#count), footer) { visibility: hidden; }
+    .finding.located #busy { bottom: 7rem; }
+  }
+  @media (max-width: 23rem) {
+    .bar { gap: .7rem; padding: 0 .75rem; }
+    .bar nav { gap: .7rem; font-size: .9rem; }
+    .bar button { padding: .3rem .45rem; }
+    #theme { width: 2.25rem; }
   }
   @media (max-width: 52rem) and (prefers-reduced-motion: no-preference) {
     .finding.located #sheet:not(.dragged) { transition: height .2s ease-out; }
@@ -195,18 +352,41 @@
 </style>
 </head>
 <body>
-<nav aria-label="Main" data-t="aria-label">
-  <a href="/" data-nav="check" data-t>Check a photo</a>
-  <a href="/projects" data-nav="projects" data-t>Find a project</a>
-  <button type="button" class="quiet" id="lang"></button>
-</nav>
+<header class="bar">
+  <a class="brand" href="/" aria-label="GeoTag Authenticator" data-t="aria-label">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="14" height="14" fill="var(--record)"/><circle cx="16" cy="8" r="6.5" fill="var(--photo)" stroke="var(--paper)" stroke-width="2"/></svg>
+    <span data-t>GeoTag Authenticator</span>
+  </a>
+  <nav aria-label="Main" data-t="aria-label">
+    <a href="/" data-nav="check" data-t>Check a photo</a>
+    <a href="/projects" data-nav="projects" data-t>Find a project</a>
+  </nav>
+  <div class="settings">
+    <button type="button" class="quiet" id="theme" aria-label="Dark mode" title="Dark mode" data-t="aria-label title">
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg>
+    </button>
+    <button type="button" class="quiet" id="lang"></button>
+  </div>
+</header>
 <main class="panel">
+  <section id="result" hidden aria-labelledby="headline">
+    <a id="back" href="/projects" data-t hidden>Back to the projects</a>
+    <img id="preview" alt="The photo you checked" data-t="alt" hidden>
+    <h2 id="headline" tabindex="-1"></h2>
+    <p id="tally"></p>
+    <p class="status" id="status"></p>
+    <p id="message"></p>
+    <div id="details"></div>
+  </section>
+
   <section id="check">
   <h1 tabindex="-1" data-t>Check a project photo</h1>
-  <p data-t>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
+  <p id="intro" data-t>See whether a photo of a public works project matches one that was signed on a phone when it was taken.</p>
 
   <label class="drop" id="drop">
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h26v19H3z"/><path d="M3 22l8-7 6 5 4-3 8 6"/><circle cx="22" cy="13" r="2.5"/></svg>
     <strong><span class="mouse" data-t>Drop or paste a photo, or choose one</span><span class="touch" data-t>Choose a photo</span></strong>
     <span class="note" data-t>JPEG, PNG or WebP, up to 20 MB</span>
   </label>
@@ -219,6 +399,18 @@
       <button data-t>Look up</button>
     </div>
   </form>
+
+  <section id="guide">
+    <h3 data-t>What a check can tell you</h3>
+    <dl>
+      <dt data-t>Exact copy of a signed photo</dt>
+      <dd data-t>The file is identical to a photo that was signed on a phone.</dd>
+      <dt data-t>Looks like a signed photo</dt>
+      <dd data-t>It may be a resized or compressed copy, so compare the details yourself.</dd>
+      <dt data-t>No matching signed photo</dt>
+      <dd data-t>There is nothing to compare it with. This does not mean that the photo is false.</dd>
+    </dl>
+  </section>
   </section>
 
   <section id="projects" hidden>
@@ -228,6 +420,15 @@
       <div class="row">
         <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false">
         <button type="button" class="quiet" id="toggle" aria-expanded="false" aria-controls="filters"></button>
+      </div>
+      <div class="tools">
+        <button type="button" class="quiet" id="near" aria-pressed="false" data-t>Near me</button>
+        <div id="chips"></div>
+        <button type="button" class="link" id="clear" data-t hidden>Clear filters</button>
+        <details>
+          <summary data-t>How location is used</summary>
+          <p data-t>Near me sends your location rounded to about 1 km, to sort the list and move the map. The map images come from OpenStreetMap, which can tell roughly which area you are viewing.</p>
+        </details>
       </div>
       <div id="filters">
         <div class="choices">
@@ -239,18 +440,12 @@
           <div><label for="has_photos" data-t>Signed photos</label><select id="has_photos"></select></div>
           <div><label for="located" data-t>Recorded location</label><select id="located"></select></div>
         </div>
-        <div class="actions">
-          <button type="button" class="quiet" id="near" aria-pressed="false" data-t>Near me</button>
-          <button type="button" class="quiet" id="clear" data-t hidden>Clear filters</button>
-        </div>
-        <p class="note" data-t>Near me sends your location rounded to about 1 km, to sort the list and move the map. The map images come from OpenStreetMap, which can tell roughly which area you are viewing.</p>
       </div>
     </form>
   </section>
 
   <div id="sheet">
   <button type="button" id="pull" aria-expanded="false" aria-controls="found"></button>
-  <p id="busy" role="status"></p>
   <section id="found" hidden aria-label="Projects" data-t="aria-label">
     <p id="count" role="status" tabindex="-1"></p>
     <div id="notes"></div>
@@ -258,14 +453,6 @@
     <ul id="list"></ul>
     <div class="actions" id="more"></div>
   </section>
-  <section id="result" hidden aria-labelledby="headline">
-    <img id="preview" alt="The photo you checked" data-t="alt" hidden>
-    <h2 id="headline" tabindex="-1"></h2>
-    <p class="status" id="status"></p>
-    <p id="message"></p>
-    <div id="details"></div>
-  </section>
-
   <footer class="note" data-t>
     This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH,
     or any Philippine government agency. Results describe technical checks, not legal findings.
@@ -273,6 +460,7 @@
   </div>
 </main>
 <div id="map" role="region" aria-label="Map of project and photo locations" data-t="aria-label"></div>
+<p id="busy" role="status"></p>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -280,7 +468,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const MAX_BYTES = 20 * 1024 * 1024;
-const PHILIPPINES = [[4.6, 116.9], [21.1, 126.6]];
+const PHILIPPINES = [[6, 116.9], [20.6, 126.6]];
 
 /* Language. English text is the key, so anything untranslated still shows in English. */
 const FIL = {
@@ -301,6 +489,19 @@ const FIL = {
   "Projects": "Mga project",
   "The photo you checked": "Ang photo na chineck mo",
   "This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH, or any Philippine government agency. Results describe technical checks, not legal findings.": "Independent na civic-tech tool ito. Hindi ito opisyal na portal o audit determination ng COA, DBM, DPWH o alinmang ahensya ng gobyerno ng Pilipinas. Technical checks ang inilalarawan ng mga resulta, hindi legal na findings.",
+  "GeoTag Authenticator": "GeoTag Authenticator",
+  "Dark mode": "Dark mode",
+  "Back to the projects": "Bumalik sa mga project",
+  "What a check can tell you": "Ano ang masasabi ng photo check",
+  "The file is identical to a photo that was signed on a phone.": "Kaparehong-kapareho ng file ang isang photo na na-sign sa phone.",
+  "It may be a resized or compressed copy, so compare the details yourself.": "Puwedeng kopya ito na ni-resize o ni-compress, kaya ikumpara mo ang mga detalye.",
+  "There is nothing to compare it with. This does not mean that the photo is false.": "Walang mapagkukumparahan. Hindi ibig sabihin nito na hindi totoo ang photo.",
+  "How location is used": "Paano ginagamit ang location",
+  "Remove filter: {name}": "Alisin ang filter: {name}",
+  "{n} caution": "{n} paalala",
+  "{n} cautions": "{n} paalala",
+  "Photo, reported {distance} away": "Photo, {distance} ang layo ayon sa phone",
+  "{area} area + {accuracy} GPS": "{area} area + {accuracy} GPS",
   "Map of project and photo locations": "Mapa ng location ng mga project at photo",
   "Zoom in": "Palakihin ang mapa",
   "Zoom out": "Paliitin ang mapa",
@@ -394,7 +595,7 @@ const FIL = {
   "Opening the project…": "Binubuksan ang project…",
   "Looking up the code…": "Hinahanap ang code…",
   "Signed capture on record": "May signed capture sa record",
-  "To confirm that a printed or posted photo is the same one, check the photo itself above.": "Para makumpirma na iyon din ang naka-print o naka-post na photo, i-check ang mismong photo sa itaas.",
+  "To confirm that a printed or posted photo is the same one, check the photo itself below.": "Para makumpirma na iyon din ang naka-print o naka-post na photo, i-check ang mismong photo sa ibaba.",
   "This file is identical to the photo in a signed capture. Read the capture's other details before relying on it.": "Kaparehong-kapareho ng file na ito ang photo sa isang signed capture. Basahin muna ang iba pang detalye ng capture bago umasa rito.",
   "This image closely resembles the photo in a signed capture, as a resized or compressed copy would. Compare the details before relying on it.": "Kahawig na kahawig nito ang photo sa isang signed capture, gaya ng kopyang ni-resize o ni-compress. Ikumpara muna ang mga detalye bago umasa rito.",
   "No matching signed capture was found. This does not mean that the photo is false.": "Walang nahanap na katugmang signed capture. Hindi ibig sabihin nito na hindi totoo ang photo.",
@@ -644,7 +845,7 @@ function openPin({ latitude, longitude, projects }) {
 function drawProject(p) {
   if (!clearMap(located(p))) return;
   const at = [p.latitude, p.longitude];
-  L.circle(at, { radius: p.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
+  L.circle(at, { radius: p.geofence_m, className: "record-area", weight: 2, fillOpacity: .1 }).addTo(layers);
   pin(at, "record", t("Project record"), "top");
   fitMap(17);
 }
@@ -652,12 +853,12 @@ function drawProject(p) {
 function drawMap(capture) {
   if (!clearMap(Boolean(capture))) return;
   const photo = [capture.latitude, capture.longitude];
-  L.circle(photo, { radius: capture.accuracy_m, color: "#c81e64", weight: 1, fillOpacity: .15 }).addTo(layers);
+  L.circle(photo, { radius: capture.accuracy_m, className: "photo-area", weight: 1, fillOpacity: .15 }).addTo(layers);
   if (capture.claimed_latitude !== null) {
     const record = [capture.claimed_latitude, capture.claimed_longitude];
     const photoIsNorth = photo[0] > record[0];
-    L.circle(record, { radius: capture.geofence_m, color: "#1b57b5", weight: 2, fillOpacity: .08 }).addTo(layers);
-    L.polyline([record, photo], { color: "#12343b", weight: 2, dashArray: "6 6" }).addTo(layers);
+    L.circle(record, { radius: capture.geofence_m, className: "record-area", weight: 2, fillOpacity: .1 }).addTo(layers);
+    L.polyline([record, photo], { className: "between", weight: 2, dashArray: "6 6" }).addTo(layers);
     pin(record, "record", t("Project record"), photoIsNorth ? "bottom" : "top");
     pin(photo, "photo", t("Photo location"), photoIsNorth ? "top" : "bottom");
   } else {
@@ -690,6 +891,34 @@ function captureChecks(c) {
   return checks;
 }
 
+// A scale from the project's record to the photo, with the area a photo may be in. The checks say the same in words.
+function siteLine(c) {
+  if (!c.contract_id || c.claimed_latitude === null) return [];
+  const limit = c.geofence_m + c.accuracy_m;
+  const end = Math.max(limit, c.distance_m) * 1.2;
+  const at = (m) => 100 * m / end;
+  const part = (className, style) => {
+    const node = el("i", { className });
+    Object.assign(node.style, style);
+    return node;
+  };
+  const label = (className, m, text) => {
+    const node = el("span", { className, textContent: text });
+    // Shifted by its own share, so that it stays inside at both ends.
+    Object.assign(node.style, { left: `${at(m)}%`, transform: `translateX(-${at(m)}%)` });
+    return node;
+  };
+  return [el("div", { className: "siteline", ariaHidden: "true" },
+    part("track"),
+    part("area", { width: `${at(c.geofence_m)}%` }),
+    part("margin", { left: `${at(c.geofence_m)}%`, width: `${at(c.accuracy_m)}%` }),
+    part("at record"), part("at photo", { left: `${at(c.distance_m)}%` }),
+    label("to", c.distance_m, t("Photo, reported {distance} away", { distance: metres(c.distance_m) })),
+    el("span", { className: "from", textContent: t("Project record") }),
+    // Far away, the area is too narrow for its label.
+    ...(at(limit) < 45 ? [] : [label("limit", limit, t("{area} area + {accuracy} GPS", { area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) }))]))];
+}
+
 function details(capture, project) {
   const facts = el("dl");
   const fact = (name, value, key) =>
@@ -701,13 +930,21 @@ function details(capture, project) {
   if (capture.claimed_latitude !== null) fact(t("Record"), position(capture.claimed_latitude, capture.claimed_longitude), "record");
   if (capture.report) fact(t("Report"), t("{report} (one contributor's view)", { report: t(REPORTS[capture.report]) }));
 
-  const parts = [el("ul", { className: "checks" }, ...captureChecks(capture)), facts];
+  // Cautions first, so that a match never looks unconditional.
+  const checks = captureChecks(capture);
+  const cautions = checks.filter((check) => check.className === "caution");
+  const passed = checks.filter((check) => check.className !== "caution");
+  const parts = [];
+  if (cautions.length) parts.push(el("ul", { className: "checks cautions" }, ...cautions));
+  parts.push(...siteLine(capture));
+  if (passed.length) parts.push(el("ul", { className: "checks" }, ...passed));
+  parts.push(facts);
   if (capture.contract_id) {
-    parts.push(
+    parts.push(el("section", { className: "block source" },
       el("h3", {}, el("a", { href: projectPath(capture.contract_id), textContent: capture.project_name })),
-      el("p", { textContent: idNotes(capture).join(" · ") }));
-    if (project) parts.push(el("p", { textContent: t(consensusText(project)) }));
-    parts.push(...sourceCredit(capture));
+      ...idNotes(capture).map((id) => el("div", { className: "note", textContent: id })),
+      ...(project ? [el("p", { textContent: t(consensusText(project)) })] : []),
+      ...sourceCredit(capture)));
   }
   return parts;
 }
@@ -716,6 +953,9 @@ function show({ headline, status = "", message = "", capture = null, project = n
   $("headline").textContent = t(headline);
   $("status").textContent = status && t("Status: {status}", { status });
   $("message").textContent = t(message);
+  $("back").hidden = true;
+  const cautions = capture ? captureChecks(capture).filter((check) => check.className === "caution").length : 0;
+  $("tally").textContent = cautions ? count(cautions, "{n} caution", "{n} cautions") : "";
   $("details").replaceChildren(...(capture ? details(capture, project) : []));
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
   $("preview").hidden = !photo;
@@ -735,11 +975,18 @@ function showList(view) {
   if (total > projects.length) summary.push(t("Showing {n}", { n: number(projects.length) }));
   $("count").textContent = summary.join(" · ");
   $("list").replaceChildren(...projects.map((p) => {
-    const facts = [place(p), p.agency, ...idNotes(p), count(p.capture_count, "{n} signed photo", "{n} signed photos")].filter(Boolean);
-    if (!located(p)) facts.unshift(noLocation(p));
-    else if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
-    return el("li", {}, el("a", { href: projectPath(p.contract_id) },
-      el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
+    const line = (text, className = "") => text ? [el("span", { className: `note ${className}`, textContent: text })] : [];
+    const photos = p.capture_count > 0;
+    // The same marks as on the map.
+    const mark = el("i", { className: `site small${photos ? " photos" : ""}${located(p) ? "" : " nowhere"}`, role: "img",
+      ariaLabel: t(photos ? "Has signed photos" : "No signed photos yet") });
+    return el("li", {}, el("a", { href: projectPath(p.contract_id) }, mark,
+      el("div", {},
+        el("strong", { textContent: p.name }),
+        ...(photos ? line(count(p.capture_count, "{n} signed photo", "{n} signed photos"), "has") : []),
+        ...(located(p) ? [] : line(noLocation(p), "no-place")),
+        ...line(place(p)), ...line(p.agency), ...line(idNotes(p).join(" · "))),
+      ...(here && located(p) ? [el("span", { className: "away", textContent: t("{distance} away", { distance: metres(distance(here, p)) }) })] : [])));
   }));
   $("list").removeAttribute("aria-busy");
   const next = [];
@@ -789,7 +1036,18 @@ function showFilters() {
     $(name).value = chosen;
   }
   $("city").parentNode.hidden = !filters.province && !filters.city;
-  const active = Object.keys(SELECTS).filter((name) => filters[name]).length;
+  const chosen = Object.keys(SELECTS).filter((name) => filters[name]);
+  const active = chosen.length;
+  $("chips").replaceChildren(...chosen.map((name) => {
+    const field = document.querySelector(`label[for="${name}"]`).textContent;
+    const text = fixed[name] ? t(fixed[name][filters[name]]) : filters[name] === "none" ? `${field}: ${t("Not stated")}` : filters[name];
+    const chip = el("button", { type: "button", textContent: text, ariaLabel: t("Remove filter: {name}", { name: text }) });
+    chip.addEventListener("click", () => {
+      setFilter(name, "");
+      $("count").focus({ preventScroll: true });
+    });
+    return chip;
+  }));
   $("toggle").textContent = t("Filters") + (active ? ` (${active})` : "");
   $("clear").hidden = !active && !filters.q && !area;
 }
@@ -866,7 +1124,7 @@ function captureList(view) {
     el("p", { className: "note", textContent: t("Photos are checked and then discarded, so none are shown here. Open a code for its details.") }),
     el("ul", { className: "captures" }, ...captures.captures.map((c) => el("li", {},
       el("a", { href: `/v/${encodeURIComponent(c.verification_code)}`, textContent: c.verification_code }),
-      ` · ${day(c.captured_on)}`, captureCautions(c)))),
+      el("time", { dateTime: c.captured_on, textContent: day(c.captured_on) }), captureCautions(c)))),
   ];
   if (captures.total > captures.captures.length) {
     const more = button("Show more", async () => {
@@ -900,7 +1158,9 @@ function showProject(view) {
 
   show({ headline: p.name });
   setTitle(p.name);
-  $("message").textContent = [p.infra_types.join(", "), place(p), p.region].filter(Boolean).join(" · ");
+  $("back").hidden = false;
+  $("back").href = left?.query ? `/projects?${left.query}` : "/projects";
+  $("message").textContent = [...p.infra_types, place(p), p.region].filter(Boolean).join(", ");
   $("details").replaceChildren(
     el("div", { className: "actions" }, check, copy),
     el("section", { className: "block" },
@@ -933,9 +1193,12 @@ async function api(path, options) {
 }
 
 let said = "";
+let saying;
 function say(text) {
   said = text;
   $("busy").textContent = t(text);
+  clearTimeout(saying);
+  if (text && !text.endsWith("…")) saying = setTimeout(say, 8000, "");
 }
 
 let title = "";
@@ -950,6 +1213,7 @@ let redraw = () => {}; // shows the current result again, for a change of langua
 async function run(busy, task, render = show) {
   const id = ++latest;
   say(busy);
+  document.body.classList.add("waiting");
   let view;
   try {
     view = await task();
@@ -964,6 +1228,7 @@ async function run(busy, task, render = show) {
       : { headline: "The request could not be completed", message: error.message };
   }
   if (id !== latest) return;
+  document.body.classList.remove("waiting");
   say("");
   redraw = () => render(view);
   redraw();
@@ -1071,7 +1336,8 @@ async function loadChoices(fit) {
 }
 
 function moveMap(corners) {
-  if (map) quietly(() => map.fitBounds(corners, { animate: false, maxZoom: 15, padding: [35, 35] }));
+  const edge = corners === PHILIPPINES ? 0 : 35;
+  if (map) quietly(() => map.fitBounds(corners, { animate: false, maxZoom: 15, padding: [edge, edge] }));
 }
 
 async function showMore(view) {
@@ -1081,6 +1347,13 @@ async function showMore(view) {
     (next) => ({ ...view, moreError: "", projects: [...view.projects, ...next.projects] }),
     (error) => ({ ...view, moreError: error.message })), showList);
   $("list").querySelectorAll("a")[shown]?.focus();
+}
+
+function setFilter(name, value) {
+  filters[name] = value;
+  if (name === "region") filters.province = filters.city = "";
+  if (name === "province") filters.city = "";
+  search();
 }
 
 function clearFilters() {
@@ -1132,7 +1405,7 @@ function lookUp(code) {
     return {
       headline: HEADLINES[status] ?? "Signed capture on record",
       status: status ?? "",
-      message: "To confirm that a printed or posted photo is the same one, check the photo itself above.",
+      message: "To confirm that a printed or posted photo is the same one, check the photo itself below.",
       capture,
     };
   });
@@ -1155,6 +1428,7 @@ function setView(view) {
   clearTimeout(mapTimer);
   onMap = null;
   redraw = () => {};
+  document.body.classList.remove("waiting");
   clearTimeout(typing);
   $("check").hidden = view !== "check";
   $("projects").hidden = view !== "projects";
@@ -1167,7 +1441,7 @@ function setView(view) {
   setSheet(false);
   setFilterPanel(false);
   setTitle(view === "check" ? "" : "Find a project");
-  for (const link of document.querySelectorAll("nav a")) {
+  for (const link of document.querySelectorAll("[data-nav]")) {
     if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
@@ -1212,12 +1486,7 @@ document.addEventListener("click", (event) => {
   go(link.getAttribute("href"));
 });
 for (const name of Object.keys(SELECTS)) {
-  $(name).addEventListener("change", () => {
-    filters[name] = $(name).value;
-    if (name === "region") filters.province = filters.city = "";
-    if (name === "province") filters.city = "";
-    search();
-  });
+  $(name).addEventListener("change", () => setFilter(name, $(name).value));
 }
 $("clear").addEventListener("click", clearFilters);
 $("toggle").addEventListener("click", () => {
@@ -1319,6 +1588,29 @@ $("lang").addEventListener("click", () => {
   $("lang").focus({ preventScroll: true }); // a redrawn result takes the focus
   scrollTo(scrollX, scrollY);
 });
+/* Light or dark. Follows the device until the visitor chooses otherwise. */
+const deviceDark = matchMedia("(prefers-color-scheme: dark)");
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").setAttribute("aria-pressed", String(theme === "dark"));
+  document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#10242a" : "#ffffff";
+}
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(next);
+  try {
+    // Choosing what the device already uses goes back to following it.
+    if ((next === "dark") === deviceDark.matches) localStorage.removeItem("theme");
+    else localStorage.setItem("theme", next);
+  } catch { /* storage is blocked: lasts for this visit */ }
+});
+deviceDark.addEventListener("change", ({ matches }) => {
+  let chosen;
+  try { chosen = localStorage.getItem("theme"); } catch { /* storage is blocked */ }
+  if (!chosen) setTheme(matches ? "dark" : "light");
+});
+setTheme(document.documentElement.dataset.theme);
+
 let saved;
 try { saved = localStorage.getItem("language"); } catch { /* storage is blocked */ }
 setLanguage(saved === "en" || saved === "fil" ? saved : /^(fil|tl)\b/i.test(navigator.language) ? "fil" : "en");

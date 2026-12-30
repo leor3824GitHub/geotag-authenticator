@@ -11,14 +11,10 @@ import 'geo.dart';
 import 'language.dart';
 import 'location.dart';
 import 'manifest.dart';
+import 'marks.dart';
 import 'project_choice.dart';
 import 'saved_projects.dart';
-
-const _record = Color(0xFF1B57B5);
-const _photo = Color(0xFFC81E64);
-const _ink = Color(0xFF12343B);
-
-final _compact = TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact);
+import 'theme.dart';
 
 /// A map and list of projects, to photograph one without typing its ID.
 class NearbyScreen extends StatefulWidget {
@@ -43,7 +39,7 @@ class NearbyScreen extends StatefulWidget {
 
 class _NearbyScreenState extends State<NearbyScreen> {
   static final _philippines = LatLngBounds(const LatLng(4.6, 116.9), const LatLng(21.1, 126.6));
-  static const _peek = .4;
+  static const _peek = .46;
 
   final _map = MapController();
   final _sheet = DraggableScrollableController();
@@ -304,11 +300,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
         Positioned(
           left: 8,
           bottom: constraints.maxHeight * _peek + 6,
-          child: const ColoredBox(
-            color: Color(0xCCFFFFFF),
-            child: Padding(
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surface.withValues(alpha: .85),
+            child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11, color: _ink)),
+              child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
             ),
           ),
         ),
@@ -394,7 +390,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
       initialCameraFit: CameraFit.bounds(bounds: _philippines, padding: const EdgeInsets.all(16)),
       minZoom: 4,
       maxZoom: 19,
-      backgroundColor: const Color(0xFFE6EBEA),
+      backgroundColor: context.colors.ground,
       interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
       onMapReady: () {
         _mapReady = true;
@@ -408,6 +404,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
         urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         userAgentPackageName: 'io.github.geotagauthenticator.geotag_capture',
         tileProvider: _tiles,
+        tileBuilder: context.isDark ? darkModeTileBuilder : null,
       ),
       MarkerLayer(
         markers: [
@@ -421,9 +418,9 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 label: context.t('You are here'),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: _ink,
+                    color: Theme.of(context).colorScheme.primary,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 4),
+                    border: Border.all(color: Theme.of(context).colorScheme.surface, width: 4),
                     boxShadow: const [BoxShadow(blurRadius: 3)],
                   ),
                 ),
@@ -454,18 +451,21 @@ class _NearbyScreenState extends State<NearbyScreen> {
         child: Container(
           margin: EdgeInsets.all(cluster.count < 100 ? 6 : 2),
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: _ink, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+            border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
+          ),
           child: Text(
             MaterialLocalizations.of(context).formatDecimal(cluster.count),
             textScaler: TextScaler.noScaling,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+            style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.bold, fontSize: 13),
           ),
         ),
       ),
     ),
   );
 
-  /// A filled square with a round badge has signed photos; a hollow one has none.
   Marker _pinMarker(MapPin pin) {
     final photos = pin.projects.any((p) => p.hasPhotos);
     final many = pin.projects.length > 1;
@@ -484,44 +484,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque, // the whole 48 pixels, not only the drawing
           onTap: () => _openPin(pin),
-          child: Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: photos ? _record : Colors.white,
-                    border: Border.all(color: _record, width: 4),
-                    boxShadow: const [BoxShadow(color: Colors.white, spreadRadius: 1)],
-                  ),
-                  child: many
-                      ? Text(
-                          '${pin.projects.length}',
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: photos ? Colors.white : _ink),
-                        )
-                      : null,
-                ),
-                if (photos)
-                  Positioned(
-                    top: -7,
-                    right: -7,
-                    child: Container(
-                      width: 15,
-                      height: 15,
-                      decoration: BoxDecoration(
-                        color: _photo,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          child: Center(child: ProjectMark(hasPhotos: photos, count: many ? pin.projects.length : null)),
         ),
       ),
     );
@@ -581,7 +544,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
             width: 40,
             height: 4,
             margin: const EdgeInsets.only(top: 10),
-            decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.outline, borderRadius: BorderRadius.circular(2)),
           ),
         ),
         Row(
@@ -605,52 +568,89 @@ class _NearbyScreenState extends State<NearbyScreen> {
         if (_mapFailed && _savedAt == null && _problem == null)
           Text(context.t('The map could not be loaded. Check your connection.')),
         Wrap(
-          spacing: 16,
+          spacing: 8,
+          runSpacing: 4,
           children: [
-            if (_offline) TextButton(style: _compact, onPressed: _loading ? null : _reload, child: Text(context.t('Try again'))),
+            if (_offline)
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _reload,
+                icon: const Icon(Icons.refresh),
+                label: Text(context.t('Try again')),
+              ),
             if (!_filters.isEmpty)
-              TextButton(
-                style: _compact,
+              OutlinedButton.icon(
                 onPressed: () {
                   _words.clear();
                   _filter(const ProjectFilters());
                 },
-                child: Text(context.t('Clear search and filters')),
+                icon: const Icon(Icons.close),
+                label: Text(context.t('Clear search and filters')),
               ),
-            if (_here == null)
-              TextButton(
-                style: _compact,
-                onPressed: _locating ? null : () => _locate(ask: true),
-                child: Text(context.t('Use my location')),
-              ),
-            TextButton(style: _compact, onPressed: _enterId, child: Text(context.t('Enter a contract ID'))),
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 12)),
+              onPressed: _enterId,
+              icon: const Icon(Icons.dialpad),
+              label: Text(context.t('Enter a contract ID')),
+            ),
           ],
         ),
         if (_here == null)
-          Text(
-            context.t('Your location is sent rounded to about 1 km, only to find projects near you.'),
-            style: text.bodySmall,
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: context.colors.ground, borderRadius: BorderRadius.circular(8)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.t('Your location is sent rounded to about 1 km, only to find projects near you.'),
+                  style: text.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                  onPressed: _locating ? null : () => _locate(ask: true),
+                  icon: const Icon(Icons.my_location),
+                  label: Text(context.t('Use my location')),
+                ),
+              ],
+            ),
           ),
         Text(context.t('An independent tool, not an official government portal.'), style: text.bodySmall),
-        const Divider(height: 16),
+        const SizedBox(height: 8),
+        const Divider(),
       ],
     );
   }
 
   Widget _buildTile(Project p) {
     final distance = _distance(p);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(p.name, maxLines: 3, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [
-          if (p.location == null) context.t(p.noLocationText),
-          if (distance.isFinite) context.t('{distance} away', {'distance': distanceText(distance)}),
-          if (p.place.isNotEmpty) p.place,
-          if (p.hasPhotos) context.t('Has signed photos'),
-        ].join(' · '),
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+        minLeadingWidth: 22,
+        leading: ProjectMark(hasPhotos: p.hasPhotos, hasLocation: p.location != null, size: 18),
+        title: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          [
+            if (p.location == null) context.t(p.noLocationText),
+            if (p.place.isNotEmpty) p.place,
+            if (p.hasPhotos) context.t('Has signed photos'),
+          ].join('\n'),
+        ),
+        trailing: distance.isFinite
+            ? Text(
+                distanceText(distance),
+                semanticsLabel: context.t('{distance} away', {'distance': distanceText(distance)}),
+                style: signStyle.copyWith(fontSize: 15, color: Theme.of(context).colorScheme.onSurface),
+              )
+            : null,
+        onTap: () => _openProject(p),
       ),
-      onTap: () => _openProject(p),
     );
   }
 }
@@ -667,32 +667,40 @@ class _ProjectCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(p.name, style: text.titleLarge),
-            const SizedBox(height: 8),
-            for (final line in [
-              p.place,
-              p.agency,
-              if (p.contractId != null) context.t('Contract ID {id}', {'id': p.contractId!}),
-              context.t('Project code {id}', {'id': p.code}),
-              if (distance.isFinite) context.t('{distance} away', {'distance': distanceText(distance)}),
-              if (p.photoCount case final count?)
-                count == 1 ? context.t('{n} signed photo', {'n': 1}) : context.t('{n} signed photos', {'n': count}),
-            ])
-              if (line.isNotEmpty) Text(line),
             const SizedBox(height: 12),
-            Text(
-              p.location == null
-                  ? [
-                      context.t(p.noLocationText),
-                      context.t('You can send a photo, but it will not count toward a public status.'),
-                    ].join('. ')
-                  : context.t('The recorded location is copied from the source and may be wrong.'),
-              style: text.bodySmall,
-            ),
+            for (final (icon, line) in [
+              if (distance.isFinite)
+                (Icons.near_me_outlined, context.t('{distance} away', {'distance': distanceText(distance)})),
+              (Icons.place_outlined, p.place),
+              (Icons.account_balance_outlined, p.agency),
+              if (p.contractId != null)
+                (Icons.description_outlined, context.t('Contract ID {id}', {'id': p.contractId!})),
+              (Icons.tag, context.t('Project code {id}', {'id': p.code})),
+              if (p.photoCount case final count?)
+                (
+                  Icons.photo_library_outlined,
+                  count == 1 ? context.t('{n} signed photo', {'n': 1}) : context.t('{n} signed photos', {'n': count}),
+                ),
+            ])
+              if (line.isNotEmpty) IconLine(icon, line),
+            const SizedBox(height: 12),
+            if (p.location == null)
+              CautionBox(
+                [
+                  context.t(p.noLocationText),
+                  context.t('You can send a photo, but it will not count toward a public status.'),
+                ].join('. '),
+              )
+            else
+              Text(
+                context.t('The recorded location is copied from the source and may be wrong.'),
+                style: text.bodySmall,
+              ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () => Navigator.of(context).pop(true),

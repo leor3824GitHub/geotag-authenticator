@@ -37,6 +37,7 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 | `lib/nearby_screen.dart`, `lib/filter_sheet.dart`, `lib/project_choice.dart` | Map and list of projects, filters, and choosing a project or typing an ID |
 | `lib/my_photos_screen.dart`, `lib/capture_screen.dart` | Captures with their codes, and the camera |
 | `lib/project_match.dart`, `lib/project_picker.dart` | Suggesting the project at the camera's position, and searching for another |
+| `lib/theme.dart`, `lib/marks.dart` | Light and dark colors, the saved choice between them, and the marks shared by the map and lists |
 | `lib/saved_projects.dart` | The last list of projects nearby, for use offline |
 | `lib/location.dart`, `lib/geo.dart` | The phone's location, and rounding it before it is sent |
 | `android/.../DeviceKey.kt` | Android Keystore signing key |
@@ -48,6 +49,10 @@ The integration test needs the app in English, and takes a real photo. Allow cam
 - The nearest 100 projects are saved in private storage for offline use. Each set replaces the last one.
 - The camera compares its position with those saved projects on the phone, so a suggestion sends nothing. `backend/tests/geofence_v1.json` checks that the phone and the server agree near the edge of an area.
 - Map images come from OpenStreetMap's public servers, which are [not meant for heavy use](https://operations.osmfoundation.org/policies/tiles/). Choose another tile provider before a large public launch.
+
+## Light and dark
+
+The app follows the phone, or the choice in the menu at the top. The camera is always dark, and QR codes always sit on white so that they can be scanned. Take colors from `context.colors` or the theme, never as fixed values in a screen.
 
 ## Language
 
