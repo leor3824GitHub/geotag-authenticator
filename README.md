@@ -17,6 +17,14 @@ The bundled projects are synthetic. Local development runs with `ATTESTATION_MOD
 
 The backend and web verifier work. The Android [capture app](mobile/README.md) is built but not yet field-tested, and device attestation is not built. See the [project blueprint](geotag_authenticator_project_blueprint.md) for the design.
 
+## Screenshots
+
+The web verifier with the synthetic seed projects (no real project data):
+
+| Find a project | Project page |
+| --- | --- |
+| ![Project search on a map of the Philippines](docs/screenshots/web-projects.png) | ![A synthetic project with its pin and project area](docs/screenshots/web-project.png) |
+
 ## License
 
 Source code: [Apache-2.0](LICENSE). External project data stays under its publishers' terms. Map data © OpenStreetMap contributors.
