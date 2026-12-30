@@ -20,7 +20,15 @@ either, so an ID that is both stops the import.
 
 A project's pin is the centre of its components' start points. Its geofence is --geofence-m, widened
 to reach its farthest component, up to --max-geofence-m. Projects without usable
-coordinates, or whose components lie further apart than that, get no pin and a location_note. Each project credits Project DIME
+coordinates, or whose components lie further apart than that, get no pin and a location_note.
+
+DIME places some projects at the district office instead of the site. So a pin is dropped as "doubtful" when:
+  - it is over 1 km from coordinates written in the project's title,
+  - it has at least 3 pins of other contracts within 50 m, unless its title's coordinates agree, or
+  - the project is in wrong_pins.csv, the list of pins that people reported.
+A project with no usable coordinates of its own takes those in its title, marked "from_title".
+
+Each project credits Project DIME
 and the export date, which the web verifier shows next to the source link.
 """
 
@@ -43,6 +51,11 @@ LON_RANGE = (116.0, 127.5)
 DEFAULT_GEOFENCE_M = 200.0
 DEFAULT_MAX_GEOFENCE_M = 1000.0
 DEFAULT_SOURCE_URL = "https://www.dime.gov.ph/dashboard?search={contract_id}"
+MAX_TITLE_GAP_M = 1000.0
+CROWD_RADIUS_M = 50.0
+CROWD_NEIGHBOURS = 3
+WRONG_PINS = Path(__file__).with_name("wrong_pins.csv")
+TITLE_POINT = re.compile(r"(?<![\d.])(\d{1,2}\.\d{3,})\D{1,6}(1[12]\d\.\d{3,})(?!\d)")
 DEFAULT_AGENCY = "Not stated in export"
 SOURCE_NAME = "Project DIME, Department of Budget and Management"
 EARTH_M_PER_DEG = 111_320
@@ -115,12 +128,45 @@ def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.hypot(dlat, dlon)
 
 
+def title_point(title: str) -> tuple[float, float] | None:
+    """Coordinates written in a title, such as '..., Butuan City, 8.898714, 125.582336'."""
+    found = TITLE_POINT.search(title)
+    if not found:
+        return None
+    point = float(found[1]), float(found[2])
+    return point if in_philippines(*point) else None
+
+
+def crowded(pins: dict[str, tuple[float, float]], contract_ids: dict[str, set]) -> set[str]:
+    """Projects whose pin has several pins of other contracts right beside it, as at an office."""
+    cells = defaultdict(list)
+    cell = lambda pin: (math.floor(pin[0] * 1000), math.floor(pin[1] * 1000))  # noqa: E731 - about 110 m
+    for code, pin in pins.items():
+        cells[cell(pin)].append(code)
+    found = set()
+    for code, pin in pins.items():
+        row, column = cell(pin)
+        neighbours = sum(
+            distance_m(pin, pins[other]) <= CROWD_RADIUS_M and not contract_ids[code] & contract_ids[other]
+            for r in (row - 1, row, row + 1) for c in (column - 1, column, column + 1)
+            for other in cells.get((r, c), ()) if other != code
+        )
+        if neighbours >= CROWD_NEIGHBOURS:
+            found.add(code)
+    return found
+
+
+def read_wrong_pins(path: Path) -> set[str]:
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return {clean(row["project_code"]) for row in csv.DictReader(file)} - {""}
+
+
 def clean(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
 def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_url: str,
-            retrieved: date | None):
+            retrieved: date | None, wrong_pins: set[str] = frozenset()):
     """Seed projects, a Counter of skip reasons and a Counter of location notes."""
     contracts = {clean(r.get("Contract ID")): r for r in tables["contracts"]}
     offices = {clean(r.get("Contract ID")): clean(r.get("Implementing Office")) for r in tables["contracts"]}
@@ -152,6 +198,10 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
     if both := sorted({c for ids in contract_ids.values() for c in ids if c.upper() in codes}):
         raise SystemExit(f"Used as both a project code and a contract ID: {', '.join(both[:5])}")
 
+    centres = {code: (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+               for code, pts in points.items()}
+    in_crowd = crowded(centres, contract_ids)
+
     projects, skipped, notes, seen = [], Counter(), Counter(), set()
     for row in tables["main"]:
         contract_id, name = clean(row.get("Project Code")), clean(row.get("Title"))
@@ -167,12 +217,18 @@ def convert(tables: dict, *, geofence_m: float, max_geofence_m: float, source_ur
             continue
         pts = points.get(contract_id)
         centre, reach, note = (None, None), 0.0, None
+        written = title_point(name)
         if not pts:
             note = "outside_country" if bad_points[contract_id] else "no_coordinates"
+            if written and contract_id not in wrong_pins:
+                centre, note = written, "from_title"
         else:
-            centre = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+            centre = centres[contract_id]
+            gap = distance_m(centre, written) if written else None
             reach = max(distance_m(centre, p) for p in pts)
-            if reach > max_geofence_m:
+            if contract_id in wrong_pins or (gap > MAX_TITLE_GAP_M if written else contract_id in in_crowd):
+                centre, reach, note = (None, None), 0.0, "doubtful"
+            elif reach > max_geofence_m:
                 centre, reach, note = (None, None), 0.0, "spread_out"
             elif unplaced[contract_id] or bad_points[contract_id]:
                 note = "partial"
@@ -215,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="give no pin to projects whose components need a wider geofence (default %(default)g)")
     parser.add_argument("--source-url", default=DEFAULT_SOURCE_URL,
                         help="attribution link per project; {contract_id} is replaced (default: %(default)s)")
+    parser.add_argument("--wrong-pins", type=Path, default=WRONG_PINS,
+                        help="CSV of project codes whose pin people reported as wrong (default: %(default)s)")
     parser.add_argument("--retrieved", type=date.fromisoformat,
                         help="export date, YYYY-MM-DD (default: read from the export's banner line)")
     args = parser.parse_args(argv)
@@ -227,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     tables = read_export(args.export)
     projects, skipped, notes = convert(
         tables, geofence_m=args.geofence_m, max_geofence_m=args.max_geofence_m, source_url=args.source_url,
-        retrieved=args.retrieved or tables["exported"],
+        retrieved=args.retrieved or tables["exported"], wrong_pins=read_wrong_pins(args.wrong_pins),
     )
     if not (args.retrieved or tables["exported"]):
         print("No export date found; pass --retrieved YYYY-MM-DD so pages can show it.", file=sys.stderr)

@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from tools.import_dime import main
+from tools.import_dime import WRONG_PINS, main, read_wrong_pins
 
 BANNER = "Generated from the Project DIME website at 1/1/2026, 12:00:00 AM - {}\n"
 MAIN_HEADER = "Project Code,Project Description,PAP UACS Code,Title,Fund Source,Allotment\n"
@@ -220,3 +220,66 @@ def test_retrieved_date_can_be_given_or_be_missing(tmp_path, capsys):
     _, projects = run(tmp_path, no_banner)
     assert projects[0]["source_retrieved"] is None
     assert "pass --retrieved" in capsys.readouterr().err
+
+
+# Doubtful pins
+
+def pins(tmp_path, mains, components, *args):
+    _, projects = run(tmp_path, export(tmp_path, mains, components), *args)
+    return {p["contract_id"]: (p["latitude"], p["longitude"], p["location_note"]) for p in projects}
+
+
+@pytest.mark.parametrize("lat,kept", [("14.5089", True), ("14.5091", False)])  # 1 km is 0.00898 degrees
+def test_pin_far_from_the_title_is_dropped(tmp_path, lat, kept):
+    found = pins(tmp_path, [project("P-1", f"Synthetic hall, Sample Town, {lat}, 120.8000")], [component("P-1", 14.5, 120.8)])
+    assert found["P-1"] == ((14.5, 120.8, None) if kept else (None, None, "doubtful"))
+
+
+@pytest.mark.parametrize("count,kept", [(3, True), (4, False)])
+def test_pins_of_unrelated_projects_in_one_spot_are_dropped(tmp_path, count, kept):
+    codes = [f"P-{i}" for i in range(count)]
+    components = [component(c, 14.5 + i * 0.0001, 120.8, contract=f"C-{i}") for i, c in enumerate(codes)]
+    components.append(component("P-far", 14.51, 120.8, contract="C-far"))
+    found = pins(tmp_path, [project(c) for c in [*codes, "P-far"]], components)
+    assert [found[c][2] for c in codes] == [None if kept else "doubtful"] * count
+    assert found["P-far"] == (14.51, 120.8, None)
+
+
+@pytest.mark.parametrize("lat,near", [("14.50044", True), ("14.50046", False)])  # 50 m is 0.000449 degrees
+def test_crowding_distance(tmp_path, lat, near):
+    components = [component(f"P-{i}", 14.5, 120.8, contract=f"C-{i}") for i in range(3)]
+    components.append(component("P-3", lat, 120.8, contract="C-3"))
+    found = pins(tmp_path, [project(f"P-{i}") for i in range(4)], components)
+    assert (found["P-0"][2] == "doubtful") is near
+
+
+def test_crowded_pins_stay_on_one_contract_or_when_the_title_agrees(tmp_path):
+    same = [component(f"S-{i}", 14.5, 120.8, contract="C-S") for i in range(5)]
+    mixed = [component(f"M-{i}", 15.5, 120.8, contract=f"C-{i}") for i in range(4)]
+    mains = [project(f"S-{i}") for i in range(5)] + [project(f"M-{i}") for i in range(3)]
+    mains.append(project("M-3", "Synthetic hall, 15.5001, 120.8001"))
+    found = pins(tmp_path, mains, same + mixed)
+    assert {found[f"S-{i}"][2] for i in range(5)} == {None}
+    assert {found[f"M-{i}"][2] for i in range(3)} == {"doubtful"}
+    assert found["M-3"] == (15.5, 120.8, None)
+
+
+def test_missing_coordinates_come_from_the_title(tmp_path):
+    mains = [project("P-1", "Synthetic hall, 14.5678, 120.8765"), project("P-2", "Synthetic hall, 14.5678, 99.8765"),
+             project("P-3", "Synthetic road, Sta. 8+653.160 - Sta. 8+772.125")]
+    found = pins(tmp_path, mains, [])
+    assert found == {"P-1": (14.5678, 120.8765, "from_title"), "P-2": (None, None, "no_coordinates"),
+                     "P-3": (None, None, "no_coordinates")}
+
+
+def test_reported_pins_are_dropped(tmp_path):
+    wrong = tmp_path / "wrong.csv"
+    wrong.write_text("project_code,reason\nP-1,Synthetic reason\nP-3,Synthetic reason\n", encoding="utf-8")
+    mains = [project("P-1"), project("P-2"), project("P-3", "Synthetic hall, 14.5678, 120.8765")]
+    components = [component("P-1", 14.5, 120.8), component("P-2", 15.5, 120.8)]
+    found = pins(tmp_path, mains, components, "--wrong-pins", str(wrong))
+    assert (found["P-1"][2], found["P-2"][2], found["P-3"][2]) == ("doubtful", None, "no_coordinates")
+
+
+def test_the_shipped_list_of_wrong_pins_is_readable():
+    assert "P01032083MN" in read_wrong_pins(WRONG_PINS)

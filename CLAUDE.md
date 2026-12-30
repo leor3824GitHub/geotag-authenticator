@@ -79,7 +79,8 @@ Source code is licensed under Apache-2.0. This project is separate from AMIS101.
 ### Consensus
 
 - `CORROBORATED`: at least 3 captures reporting `matches_claim`, from 3 distinct `device_id_hash` values, across at least 2 calendar days. Each must be `ONLINE`, have `attestation_status = 'PASS'`, `is_mock_location = false`, not be marked `FLAGGED_DUPLICATE`, and be within `geofence_m + accuracy_m` of the pin. Calendar days are in Manila time (`CONSENSUS_TZ=Asia/Manila`).
-- A project without a recorded location (`location` is null, with the reason in `location_note`) can receive captures, but they never count toward a status, because there is no location to compare. Say so; never call such a photo "outside" the project area.
+- DIME pins can be wrong. `import_dime.py` drops doubtful ones (`doubtful`) and fills missing ones from the title (`from_title`); its docstring gives the rules. People report wrong pins in `backend/tools/wrong_pins.csv`. Never guess a pin from an address.
+- A project without a usable location (`location` is null, with the reason in `location_note`) can receive captures, but they never count toward a status, because there is no location to compare. Say so; never call such a photo "outside" the project area.
 - `DISCREPANCY_FLAGGED`: at least 2 distinct devices, with captures meeting the same per-capture conditions, report `no_project` or `substandard`. This triggers manual review only.
 
 ### Mobile

@@ -327,9 +327,12 @@ const FIL = {
   "Taken online, within minutes of a server check.": "Kinunan habang online, ilang minuto lang mula sa server check.",
   "Reported {distance} from the project's recorded location ({area} project area plus {accuracy} GPS accuracy).": "{distance} ang layo sa naka-record na location ng project, ayon sa phone ({area} na project area at {accuracy} na GPS accuracy).",
   "Reported {distance} from the project's recorded location, outside the {area} project area plus {accuracy} GPS accuracy.": "{distance} ang layo sa naka-record na location ng project, ayon sa phone. Labas ito sa {area} na project area at {accuracy} na GPS accuracy.",
-  "This project has no recorded location, so the photo's location could not be compared.": "Walang naka-record na location ang project na ito, kaya hindi maikumpara ang location ng photo.",
-  "No public status: this project has no recorded location, so photos cannot be compared with it.": "Walang public status: walang naka-record na location ang project na ito, kaya hindi maikumpara rito ang mga photo.",
-  "No recorded location": "Walang naka-record na location",
+  "This project has no usable location, so the photo's location could not be compared.": "Walang magagamit na location ang project na ito, kaya hindi maikumpara ang location ng photo.",
+  "No public status: this project has no usable location, so photos cannot be compared with it.": "Walang public status: walang magagamit na location ang project na ito, kaya hindi maikumpara rito ang mga photo.",
+  "Location doubtful": "Kaduda-duda ang location",
+  "No usable location": "Walang magagamit na location",
+  "The source's coordinates do not seem to match where the project is, so they are not used.": "Mukhang hindi tugma ang coordinates sa source sa kinaroroonan ng project, kaya hindi ginamit ang mga ito.",
+  "This location comes from coordinates in the project's title.": "Galing ang location na ito sa coordinates na nasa pangalan ng project.",
   "The source gives no coordinates for this project.": "Walang coordinates ang project na ito sa source.",
   "The source's coordinates are outside the Philippines, so they are not used.": "Nasa labas ng Pilipinas ang coordinates sa source, kaya hindi ginamit ang mga ito.",
   "The parts of this project are too far apart for one location.": "Masyadong magkakalayo ang mga bahagi ng project na ito para sa iisang location.",
@@ -414,8 +417,8 @@ const FIL = {
   "Showing {n}": "{n} ang nakikita",
   "Show more": "Magpakita pa",
   "Try again": "Subukan ulit",
-  "{n} of these has no recorded location, so it is not on the map.": "{n} sa mga ito ang walang naka-record na location, kaya wala ito sa mapa.",
-  "{n} of these have no recorded location, so they are not on the map.": "{n} sa mga ito ang walang naka-record na location, kaya wala ang mga ito sa mapa.",
+  "{n} of these has no usable location, so it is not on the map.": "{n} sa mga ito ang walang magagamit na location, kaya wala ito sa mapa.",
+  "{n} of these have no usable location, so they are not on the map.": "{n} sa mga ito ang walang magagamit na location, kaya wala ang mga ito sa mapa.",
   "Show only those": "Ang mga iyon lang ang ipakita",
   "Only projects in or near the area you chose on the map.": "Mga project lang na nasa o malapit sa lugar na pinili mo sa mapa.",
   "Search everywhere": "Maghanap sa lahat ng lugar",
@@ -478,12 +481,15 @@ const idNotes = (p) => [p.source_contract_id && t("Contract ID {id}", { id: p.so
 const LOCATION_NOTES = {
   no_coordinates: "The source gives no coordinates for this project.",
   outside_country: "The source's coordinates are outside the Philippines, so they are not used.",
+  doubtful: "The source's coordinates do not seem to match where the project is, so they are not used.",
+  from_title: "This location comes from coordinates in the project's title.",
   spread_out: "The parts of this project are too far apart for one location.",
   partial: "Only some parts of this project have coordinates in the source.",
 };
 const located = (project) => project.latitude !== null;
+const noLocation = (project) => t(project.location_note === "doubtful" ? "Location doubtful" : "No usable location");
 const consensusText = (project) => !located(project)
-  ? "No public status: this project has no recorded location, so photos cannot be compared with it."
+  ? "No public status: this project has no usable location, so photos cannot be compared with it."
   : CONSENSUS[project.consensus.status]
   ?? "No public status yet: there are not enough eligible captures.";
 const number = (n) => n.toLocaleString("en-PH");
@@ -670,7 +676,7 @@ function captureChecks(c) {
   if (c.capture_mode === "OFFLINE") add(false, t("Taken offline. The capture time is the phone's own claim."));
   else add(true, t("Taken online, within minutes of a server check."));
   if (c.contract_id && c.claimed_latitude === null) {
-    add(false, t("This project has no recorded location, so the photo's location could not be compared."));
+    add(false, t("This project has no usable location, so the photo's location could not be compared."));
   } else if (c.contract_id) {
     const values = { distance: metres(c.distance_m), area: metres(c.geofence_m), accuracy: metres(c.accuracy_m) };
     add(c.within_geofence, t(c.within_geofence
@@ -730,7 +736,7 @@ function showList(view) {
   $("count").textContent = summary.join(" · ");
   $("list").replaceChildren(...projects.map((p) => {
     const facts = [place(p), p.agency, ...idNotes(p), count(p.capture_count, "{n} signed photo", "{n} signed photos")].filter(Boolean);
-    if (!located(p)) facts.unshift(t("No recorded location"));
+    if (!located(p)) facts.unshift(noLocation(p));
     else if (here) facts.unshift(t("{distance} away", { distance: metres(distance(here, p)) }));
     return el("li", {}, el("a", { href: projectPath(p.contract_id) },
       el("strong", { textContent: p.name }), el("span", { className: "note", textContent: facts.join(" · ") })));
@@ -760,8 +766,8 @@ function showNotes() {
       button("Search everywhere", () => { area = null; search(); $("count").focus({ preventScroll: true }); }, "link")));
   } else if (unlocated && !filters.located) {
     notes.push(el("p", { className: "note", textContent: count(unlocated,
-      "{n} of these has no recorded location, so it is not on the map.",
-      "{n} of these have no recorded location, so they are not on the map.") }, " ",
+      "{n} of these has no usable location, so it is not on the map.",
+      "{n} of these have no usable location, so they are not on the map.") }, " ",
       button("Show only those", () => { filters.located = "false"; search(); $("count").focus({ preventScroll: true }); }, "link")));
   }
   $("notes").replaceChildren(...notes);
@@ -770,7 +776,7 @@ function showNotes() {
 function showFilters() {
   const fixed = {
     has_photos: { true: "Has signed photos", false: "No signed photos yet" },
-    located: { true: "On the map", false: "No recorded location" },
+    located: { true: "On the map", false: "No usable location" },
   };
   for (const [name, list] of Object.entries(SELECTS)) {
     const chosen = filters[name] ?? "";
@@ -817,7 +823,7 @@ function sourceFacts(p) {
     && p.contract_cost.toLocaleString("en-PH", { style: "currency", currency: "PHP" }));
   fact(t("Target dates"), dates(p.target_start, p.target_end));
   fact(t("Actual dates"), dates(p.actual_start, p.actual_end));
-  fact(t("Record"), located(p) ? position(p.latitude, p.longitude) : t("No recorded location"), located(p) ? "key record" : "");
+  fact(t("Record"), located(p) ? position(p.latitude, p.longitude) : noLocation(p), located(p) ? "key record" : "");
 
   const note = (text) => el("p", { className: "note", textContent: t(text) });
   const parts = [el("h3", { textContent: p.source_name ? t("From {source}", { source: p.source_name }) : t("From the source record") }), facts];

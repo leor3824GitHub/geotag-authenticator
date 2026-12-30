@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS projects (
     source_name       text,  -- who published the record, for attribution
     source_retrieved  date,  -- when the local copy was exported
     source_contract_id  text,  -- the source's contract ID; several projects can share one
-    location_note    text CHECK (location_note IN ('no_coordinates', 'outside_country', 'spread_out', 'partial')),
+    location_note    text,  -- why there is no location, or a caution about it; checked below
     region           text,
     province         text,
     district         text,
@@ -31,8 +31,7 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_retrieved date;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_contract_id text;
 ALTER TABLE projects ALTER COLUMN location DROP NOT NULL;
 ALTER TABLE projects
-    ADD COLUMN IF NOT EXISTS location_note text
-        CHECK (location_note IN ('no_coordinates', 'outside_country', 'spread_out', 'partial')),
+    ADD COLUMN IF NOT EXISTS location_note text,
     ADD COLUMN IF NOT EXISTS region text,
     ADD COLUMN IF NOT EXISTS province text,
     ADD COLUMN IF NOT EXISTS district text,
@@ -45,6 +44,9 @@ ALTER TABLE projects
     ADD COLUMN IF NOT EXISTS target_end date,
     ADD COLUMN IF NOT EXISTS actual_start date,
     ADD COLUMN IF NOT EXISTS actual_end date;
+ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_location_note_check;
+ALTER TABLE projects ADD CONSTRAINT projects_location_note_check CHECK (location_note IN
+    ('no_coordinates', 'outside_country', 'spread_out', 'doubtful', 'partial', 'from_title'));
 -- For the map, which asks for rectangles in degrees.
 CREATE INDEX IF NOT EXISTS projects_location ON projects USING gist ((location::geometry));
 CREATE INDEX IF NOT EXISTS projects_contract_id_upper ON projects (upper(contract_id));
