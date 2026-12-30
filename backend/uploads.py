@@ -273,6 +273,10 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
             if store.count_differences(conn, upload_id, "new_values"):
                 raise api_error(409, "changed_since", "Some of these projects have changed since, so this cannot be undone.")
             kept = store.restore_old_values(conn, upload_id)
+            try:  # a later upload may use an ID that this one had replaced
+                dime.check_ids([], store.get_project_records(conn))
+            except dime.ExportError:
+                raise api_error(409, "id_conflict", "Another project now uses one of the old IDs, so this cannot be undone.")
             store.set_upload_state(conn, upload_id, "UNDONE", account["id"])
             # Signed photos refer to these projects, so they stay.
             return describe(find(conn, upload_id)) | {"kept": kept}

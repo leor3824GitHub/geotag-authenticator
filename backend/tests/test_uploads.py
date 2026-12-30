@@ -328,6 +328,18 @@ def test_undo_keeps_an_added_project_with_captures(helper, boss, client, submit)
     assert stored(helper) and stored(helper, "UP-2") is None
 
 
+def test_undo_is_refused_when_an_old_id_is_taken(helper, boss):
+    add(helper, boss, with_contract("UP-1", "UP-OLD"))
+    number = add(helper, boss, with_contract("UP-1", "C-NEW"))
+    later = add(helper, boss, with_contract("UP-OLD", "C-2"))
+    assert code_of(act(boss, number, "undo")) == (409, "id_conflict")
+    assert stored(helper)["source_contract_id"] == "C-NEW"
+    assert boss.get(f"/v1/uploads/{number}").json()["state"] == "APPROVED"
+    assert act(boss, later, "undo").status_code == 200
+    assert act(boss, number, "undo").status_code == 200
+    assert stored(helper)["source_contract_id"] == "UP-OLD"
+
+
 def test_undo_is_refused_after_a_later_change(helper, boss):
     first = add(helper, boss, one())
     second = add(helper, boss, one(title="Synthetic later title", date="1/2/2026"))
