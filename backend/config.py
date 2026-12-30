@@ -1,5 +1,30 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+SIGN_IN_PROVIDERS = ("github", "google")
+
+
+def read_sign_in(env) -> dict[str, tuple[str, str]]:
+    """Client ID and secret of each configured provider. Half a pair is a mistake, so it stops startup."""
+    found = {}
+    for provider in SIGN_IN_PROVIDERS:
+        names = [f"{provider.upper()}_CLIENT_{part}" for part in ("ID", "SECRET")]
+        client_id, secret = (env.get(name, "").strip() for name in names)
+        if bool(client_id) != bool(secret):
+            raise ValueError(f"Set both {names[0]} and {names[1]}, or neither.")
+        if client_id:
+            found[provider] = (client_id, secret)
+    return found
+
+
+def read_maintainers(text: str) -> frozenset[str]:
+    accounts = [a.strip() for a in text.split(",") if a.strip()]
+    for account in accounts:
+        provider, _, account_id = account.partition(":")
+        if provider not in SIGN_IN_PROVIDERS or not account_id.isdecimal():
+            raise ValueError("MAINTAINERS must list account numbers such as github:12345, not usernames. "
+                             "Separate several with commas. The /account page shows yours after you sign in.")
+    return frozenset(accounts)
 
 
 @dataclass(frozen=True)
@@ -15,6 +40,8 @@ class Settings:
     max_image_bytes: int = 20 * 1024 * 1024
     max_image_pixels: int = 64_000_000
     seed_file: str = "seed_projects.sample.json"  # relative to backend/
+    sign_in: dict[str, tuple[str, str]] = field(default_factory=dict, repr=False)  # holds secrets
+    maintainers: frozenset[str] = frozenset()  # such as "github:12345"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -27,4 +54,6 @@ class Settings:
             phash_threshold=int(env.get("PHASH_THRESHOLD", cls.phash_threshold)),
             consensus_tz=env.get("CONSENSUS_TZ", cls.consensus_tz),
             seed_file=env.get("SEED_FILE", cls.seed_file),
+            sign_in=read_sign_in(env),
+            maintainers=read_maintainers(env.get("MAINTAINERS", "")),
         )

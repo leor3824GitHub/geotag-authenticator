@@ -1,12 +1,16 @@
 """Database access. Callers own the transaction."""
 
+import hashlib
 import json
 import math
 import secrets
+from datetime import date
+from decimal import Decimal
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 
 from attestation import Status
 from manifest import Manifest
@@ -58,11 +62,25 @@ HAS_ID = "(upper(contract_id) = upper(%(id)s::text) OR upper(source_contract_id)
 
 
 def set_up(conn: Connection, seed_file: str) -> None:
-    """Apply the schema and refresh the project cache from the seed file (a path relative to backend/)."""
+    """Apply the schema, and load the seed file (a path relative to backend/) if it is not the one loaded last."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK,))
     conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
-    projects = [{**SEED_DEFAULTS, **p} for p in json.loads((HERE / seed_file).read_text(encoding="utf-8"))]
-    # Column names come from the constant above, never from the seed file.
+    seed = (HERE / seed_file).read_bytes()
+    # The column names are included so that a version of the server that reads more columns loads it again.
+    digest = hashlib.sha256(seed + " ".join(SEED_DEFAULTS).encode()).hexdigest()
+    if conn.execute("SELECT 1 FROM seed_state WHERE digest = %s", (digest,)).fetchone():
+        return
+    projects = [{**SEED_DEFAULTS, **p} for p in json.loads(seed)]
+    save_projects(conn, projects)
+    conn.execute(
+        "INSERT INTO seed_state (digest) VALUES (%s) ON CONFLICT (only_row) DO UPDATE SET digest = EXCLUDED.digest",
+        (digest,),
+    )
+
+
+def save_projects(conn: Connection, projects: list[dict]) -> None:
+    """Add or replace whole project records. Each needs every field of SEED_DEFAULTS."""
+    # Column names come from the constant above, never from the records.
     names = ", ".join(SEED_DEFAULTS)
     values = ", ".join(f"%({name})s" for name in SEED_DEFAULTS)
     updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in SEED_DEFAULTS)
@@ -425,3 +443,213 @@ def insert_capture(
         ).fetchone()
         if row:
             return row["verification_code"]
+
+
+def start_session(conn: Connection, provider: str, provider_account_id: str, username: str | None,
+                  token_sha256: str, seconds: int) -> None:
+    conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    conn.execute(
+        """
+        WITH account AS (
+            INSERT INTO accounts (provider, provider_account_id) VALUES (%(provider)s, %(id)s)
+            ON CONFLICT (provider, provider_account_id) DO UPDATE
+                SET name_is_username = COALESCE(accounts.public_name = %(username)s::text, false)
+            RETURNING id
+        )
+        INSERT INTO sessions (token_sha256, account_id, username, expires_at)
+        SELECT %(token)s, id, %(username)s, now() + make_interval(secs => %(seconds)s) FROM account
+        """,
+        {"provider": provider, "id": provider_account_id, "username": username, "token": token_sha256,
+         "seconds": seconds},
+    )
+
+
+def get_session_account(conn: Connection, token_sha256: str) -> dict | None:
+    return conn.execute(
+        """
+        SELECT a.id, a.provider, a.provider_account_id, a.public_name, s.username
+        FROM sessions s JOIN accounts a ON a.id = s.account_id
+        WHERE s.token_sha256 = %s AND s.expires_at > now()
+        """,
+        (token_sha256,),
+    ).fetchone()
+
+
+def end_session(conn: Connection, token_sha256: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token_sha256 = %s", (token_sha256,))
+
+
+def set_public_name(conn: Connection, account_id: int, name: str | None, is_username: bool) -> None:
+    conn.execute("UPDATE accounts SET public_name = %s, name_is_username = %s WHERE id = %s",
+                 (name, is_username, account_id))
+
+
+# Uploads. A change holds whole records in the seed file's format, so records compare by simple equality.
+
+UPLOADS_PER_PAGE, CHANGES_PER_PAGE = 20, 100
+
+UPLOAD_SELECT = """
+    SELECT u.*, c.*,
+           up.public_name AS uploader_name, up.provider AS uploader_provider, up.name_is_username AS uploader_is_username,
+           re.public_name AS reviewer_name, re.provider AS reviewer_provider, re.name_is_username AS reviewer_is_username,
+           un.public_name AS undoer_name, un.provider AS undoer_provider, un.name_is_username AS undoer_is_username
+    FROM uploads u
+    JOIN accounts up ON up.id = u.uploaded_by
+    LEFT JOIN accounts re ON re.id = u.reviewed_by
+    LEFT JOIN accounts un ON un.id = u.undone_by
+    CROSS JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE old_values IS NULL) AS added,
+               count(*) FILTER (WHERE old_values IS NOT NULL) AS changed,
+               count(*) FILTER (WHERE 'pin_moved' = ANY(flags)) AS pins_moved,
+               count(*) FILTER (WHERE flags <> '{}') AS flagged
+        FROM upload_changes WHERE upload_id = u.id
+    ) c
+"""
+
+
+def plain(value):
+    """The value as it reads in a seed file."""
+    if isinstance(value, Decimal):
+        return float(value)
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def get_project_records(conn: Connection, codes: list[str] | None = None) -> list[dict]:
+    """Every project, or those with these codes, in the seed file's format."""
+    rows = conn.execute(
+        f"""
+        SELECT contract_id, name, agency, ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
+               geofence_m, source_url, {", ".join(SEED_DEFAULTS)}
+        FROM projects WHERE %(codes)s::text[] IS NULL OR contract_id = ANY(%(codes)s::text[]) ORDER BY contract_id
+        """,
+        {"codes": codes},
+    )
+    return [{name: plain(value) for name, value in row.items()} for row in rows]
+
+
+def lock_projects(conn: Connection) -> None:
+    """Only one approval, undo or seed load at a time. Reading and new captures go on."""
+    conn.execute("LOCK TABLE projects IN SHARE ROW EXCLUSIVE MODE")
+
+
+def lock_account(conn: Connection, account_id: int) -> None:
+    conn.execute("SELECT 1 FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
+
+
+def count_uploads(conn: Connection, account_id: int) -> tuple[int, int]:
+    """How many uploads of this person wait for review, and how many came in the last day."""
+    row = conn.execute(
+        """
+        SELECT count(*) FILTER (WHERE state = 'PENDING') AS pending,
+               count(*) FILTER (WHERE uploaded_at > now() - interval '1 day') AS today
+        FROM uploads WHERE uploaded_by = %s
+        """,
+        (account_id,),
+    ).fetchone()
+    return row["pending"], row["today"]
+
+
+def delete_old_rejections(conn: Connection, days: int) -> None:
+    conn.execute("DELETE FROM uploads WHERE state = 'REJECTED' AND reviewed_at < now() - make_interval(days => %s)",
+                 (days,))
+
+
+def insert_upload(conn: Connection, account_id: int, file_sha256: str, exported: str, counts: dict) -> int | None:
+    """The new upload's number, or None when the same file is pending or approved."""
+    row = conn.execute(
+        """
+        INSERT INTO uploads (uploaded_by, file_sha256, source_retrieved, unchanged, not_in_export)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (file_sha256) WHERE state IN ('PENDING', 'APPROVED') DO NOTHING RETURNING id
+        """,
+        (account_id, file_sha256, exported, counts["unchanged"], counts["not_in_export"]),
+    ).fetchone()
+    return row and row["id"]
+
+
+def save_changes(conn: Connection, upload_id: int, changes: list[dict]) -> None:
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO upload_changes (upload_id, contract_id, old_values, new_values, flags, related)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            [(upload_id, c["contract_id"], c["old"] and Jsonb(c["old"]), Jsonb(c["new"]), c["flags"], c["related"])
+             for c in changes],
+        )
+
+
+def replace_changes(conn: Connection, upload_id: int, changes: list[dict], unchanged: int) -> None:
+    conn.execute("DELETE FROM upload_changes WHERE upload_id = %s", (upload_id,))
+    save_changes(conn, upload_id, changes)
+    conn.execute("UPDATE uploads SET revision = revision + 1, unchanged = %s WHERE id = %s", (unchanged, upload_id))
+
+
+def get_upload(conn: Connection, upload_id: int, *, lock: bool = False) -> dict | None:
+    if lock:
+        conn.execute("SELECT 1 FROM uploads WHERE id = %s FOR UPDATE", (upload_id,))
+    return conn.execute(f"{UPLOAD_SELECT} WHERE u.id = %s", (upload_id,)).fetchone()
+
+
+def list_uploads(conn: Connection, *, owner: int | None = None, states: tuple[str, ...] | None = None,
+                 offset: int = 0) -> list[dict]:
+    return conn.execute(
+        f"""
+        {UPLOAD_SELECT}
+        WHERE (%(owner)s::bigint IS NULL OR u.uploaded_by = %(owner)s)
+          AND (%(states)s::text[] IS NULL OR u.state = ANY(%(states)s::text[]))
+        ORDER BY u.state = 'PENDING' DESC, u.id DESC LIMIT %(limit)s OFFSET %(offset)s
+        """,
+        {"owner": owner, "states": states and list(states), "limit": UPLOADS_PER_PAGE, "offset": offset},
+    ).fetchall()
+
+
+def get_changes(conn: Connection, upload_id: int, offset: int) -> list[dict]:
+    """A page of changes. Moved pins come first, because they can change statuses, then other flagged ones."""
+    return conn.execute(
+        """
+        SELECT contract_id, old_values, new_values, flags, related FROM upload_changes WHERE upload_id = %s
+        ORDER BY 'pin_moved' = ANY(flags) DESC, flags <> '{}' DESC, old_values IS NULL, contract_id LIMIT %s OFFSET %s
+        """,
+        (upload_id, CHANGES_PER_PAGE, offset),
+    ).fetchall()
+
+
+def get_new_values(conn: Connection, upload_id: int) -> list[dict]:
+    rows = conn.execute("SELECT new_values FROM upload_changes WHERE upload_id = %s ORDER BY contract_id", (upload_id,))
+    return [row["new_values"] for row in rows]
+
+
+def count_differences(conn: Connection, upload_id: int, column: str) -> int:
+    """How many of the upload's projects no longer equal its `old_values` or `new_values`."""
+    rows = conn.execute("SELECT contract_id, old_values, new_values FROM upload_changes WHERE upload_id = %s",
+                        (upload_id,)).fetchall()
+    now = {p["contract_id"]: p for p in get_project_records(conn, [row["contract_id"] for row in rows])}
+    return sum(now.get(row["contract_id"]) != row[column] for row in rows)
+
+
+def set_upload_state(conn: Connection, upload_id: int, state: str, account_id: int, reason: str | None = None) -> None:
+    if state == "UNDONE":
+        conn.execute("UPDATE uploads SET state = 'UNDONE', undone_by = %s, undone_at = now() WHERE id = %s",
+                     (account_id, upload_id))
+    else:
+        conn.execute(
+            "UPDATE uploads SET state = %s, reviewed_by = %s, reviewed_at = now(), review_reason = %s WHERE id = %s",
+            (state, account_id, reason, upload_id),
+        )
+
+
+def restore_old_values(conn: Connection, upload_id: int) -> list[str]:
+    """Undo an upload. Returns the added projects that stay because signed photos refer to them."""
+    rows = conn.execute("SELECT contract_id, old_values FROM upload_changes WHERE upload_id = %s",
+                        (upload_id,)).fetchall()
+    save_projects(conn, [row["old_values"] for row in rows if row["old_values"]])
+    added = [row["contract_id"] for row in rows if not row["old_values"]]
+    # The lock makes a capture that arrives now wait, so none can appear between the check and the deletion.
+    conn.execute("SELECT 1 FROM projects WHERE contract_id = ANY(%s) FOR UPDATE", (added,))
+    used = conn.execute("SELECT DISTINCT contract_id FROM captures WHERE contract_id = ANY(%s) ORDER BY 1", (added,))
+    kept = [row["contract_id"] for row in used]
+    unused = [code for code in added if code not in set(kept)]
+    conn.execute("DELETE FROM challenges WHERE contract_id = ANY(%s)", (unused,))  # nonces last only minutes
+    conn.execute("DELETE FROM projects WHERE contract_id = ANY(%s)", (unused,))
+    return kept

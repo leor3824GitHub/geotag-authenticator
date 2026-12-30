@@ -86,13 +86,35 @@ python backend/tools/import_dime.py data/DIME-public-export-....zip data/dime_se
 docker compose -f docker-compose.yml -f docker-compose.dime.yml up --build api
 ```
 
+- The server loads the seed file at startup only when it differs from the one loaded last.
 - Each imported project credits Project DIME and the export date, and links back to the source. The web verifier shows this on every project and capture page.
 - Names, implementing offices and coordinates are copied as published. A cached copy can fall behind the source.
 - Projects that DIME publishes without usable coordinates are listed under "No usable location" and are not on the map, unless their title gives coordinates.
 - Some published pins are wrong, often at a district office instead of the site. The importer drops pins that clearly disagree with the title or crowd together, and those listed in [wrong_pins.csv](backend/tools/wrong_pins.csv). Other wrong pins remain. To report one, add its project code and the reason to that file.
+- The importer stops, without writing, if a file lacks a column it needs or no project converts, so the previous seed file is kept.
+- Importing again compares by project code and reports what was added, changed or left out, with moved pins first. The full list is written beside the seed file as `.changes.json`. It does not hold the import for approval.
 - This tool reads exports downloaded by hand. It does not scrape DIME or write anything back.
 - DIME data stays under DBM's terms. Do not commit exports or seed files built from them.
 - Using DIME data does not make this tool an official DBM service. See the disclaimer above.
+
+## Sign-in (optional)
+
+Checking and taking photos never needs an account. Sign-in is for people who upload a Project DIME export at `/contribute`, or review one. Nothing changes until a maintainer approves it, and `/upload-log` shows everyone who uploaded and approved what. [How it works](dime_upload_plan.md). Sign-in is off until you set it up:
+
+1. Register an OAuth app with [GitHub](https://github.com/settings/developers), [Google](https://console.cloud.google.com/auth/clients) or both. For local use, the callback URLs are `http://localhost:8000/auth/github/callback` and `http://localhost:8000/auth/google/callback`.
+2. Add the credentials to a file named `.env` in this folder. Git ignores it. Never commit it.
+
+   ```bash
+   GITHUB_CLIENT_ID=...
+   GITHUB_CLIENT_SECRET=...
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   MAINTAINERS=github:12345
+   ```
+
+3. Restart the server and open `http://localhost:8000/account`. After you sign in, it shows the account ID to list in `MAINTAINERS`.
+
+The server stores the provider's account ID, the public name the person chooses and, while they are signed in, their GitHub username. It asks for no email address.
 
 ## Screenshots
 

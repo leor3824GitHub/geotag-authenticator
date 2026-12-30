@@ -239,6 +239,16 @@
   #list .no-place { color: var(--caution); }
   #list .away { font: 600 .95rem/1.5 var(--sign); white-space: nowrap; }
   #list i { margin-top: .2rem; }
+  .records { list-style: none; margin: .75rem 0 0; padding: 0; }
+  .records > li { padding: .8rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .records > li > a { display: block; color: inherit; text-decoration: none; }
+  .records > li > a:hover strong { text-decoration: underline; }
+  .records strong, .records .note { display: block; }
+  .records del { color: var(--muted); }
+  .records ins { font-weight: 600; text-decoration: none; }
+  #data h2 { margin-top: 1.75rem; font-size: 1.3rem; }
+  #data dd { min-width: 0; overflow-wrap: anywhere; }
+  #export { display: block; max-width: 100%; margin: .5rem 0; font: inherit; }
   footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 
   /* Short messages, in sight wherever the page is scrolled to. */
@@ -413,6 +423,17 @@
   </section>
   </section>
 
+  <section id="account" hidden>
+    <h1 tabindex="-1" data-t>Your account</h1>
+    <p data-t>Only people who upload or review project data need an account. Checking photos and taking them never does.</p>
+    <div id="profile"></div>
+  </section>
+
+  <section id="data" hidden>
+    <h1 id="data-title" tabindex="-1"></h1>
+    <div id="data-body"></div>
+  </section>
+
   <section id="projects" hidden>
     <h1 tabindex="-1" data-t>Find a project</h1>
     <form id="search" role="search">
@@ -453,9 +474,13 @@
     <ul id="list"></ul>
     <div class="actions" id="more"></div>
   </section>
-  <footer class="note" data-t>
+  <footer class="note">
+  <p data-t>
     This is an independent civic-tech tool. It is not an official portal or audit determination of COA, DBM, DPWH,
     or any Philippine government agency. Results describe technical checks, not legal findings.
+  </p>
+  <p><a href="/upload-log" data-t>Changes to project data</a></p>
+  <p><a href="/contribute" data-t>Upload project data</a></p>
   </footer>
   </div>
 </main>
@@ -638,6 +663,121 @@ const FIL = {
   "Closely resembles an earlier capture.": "Kahawig na kahawig ng mas naunang capture.",
   "From {source}": "Mula sa {source}",
   "Cost of the whole contract": "Halaga ng buong contract",
+  "Your account": "Ang account mo",
+  "Only people who upload or review project data need an account. Checking photos and taking them never does.": "Kailangan lang ng account ng mga nag-a-upload o nagre-review ng project data. Hindi ito kailangan sa pag-check o pagkuha ng photo.",
+  "Loading your account…": "Nilo-load ang account mo…",
+  "Saving your changes…": "Sine-save ang mga binago mo…",
+  "Your changes are saved.": "Na-save na ang mga binago mo.",
+  "Sign in with {provider}": "Mag-sign in gamit ang {provider}",
+  "Sign out": "Mag-sign out",
+  "Sign-in is not set up on this server.": "Hindi naka-set up ang sign-in sa server na ito.",
+  "Sign-in was cancelled.": "Kinansela ang sign-in.",
+  "Sign-in did not work. Try again.": "Hindi gumana ang sign-in. Subukan ulit.",
+  "This server keeps only your account ID and the name you choose. It does not get your password, email or contacts.": "Account ID mo at ang pinili mong pangalan lang ang itinatago ng server na ito. Hindi nito nakukuha ang password, email o contacts mo.",
+  "Signed in with {provider}.": "Naka-sign in gamit ang {provider}.",
+  "Account ID {id}, which only you can see here": "Account ID {id}, na ikaw lang ang nakakakita rito",
+  "You are a maintainer of this server.": "Maintainer ka ng server na ito.",
+  "Public name": "Pampublikong pangalan",
+  "Save": "I-save",
+  "Remove name": "Alisin ang pangalan",
+  "Everyone will see this name beside project data you upload. It does not have to be your real name.": "Makikita ng lahat ang pangalang ito sa tabi ng project data na ia-upload mo. Hindi kailangang tunay mong pangalan ito.",
+  "Changes to project data": "Mga pagbabago sa project data",
+  "Upload project data": "Mag-upload ng project data",
+  "Project data": "Project data",
+  "Loading the uploads…": "Nilo-load ang mga upload…",
+  "Checking the export… This can take a few seconds.": "Chine-check ang export… Puwedeng umabot ito ng ilang segundo.",
+  "Sign in to upload or review project data.": "Mag-sign in para mag-upload o mag-review ng project data.",
+  "Go to your account": "Pumunta sa account mo",
+  "Choose a public name before you upload. Everyone will see it in the public log.": "Pumili muna ng pampublikong pangalan bago mag-upload. Makikita ito ng lahat sa public log.",
+  "Upload the ZIP file that you exported from Project DIME. A maintainer checks it before any project changes.": "I-upload ang ZIP file na in-export mo mula sa Project DIME. Iche-check muna ito ng maintainer bago mabago ang anumang project.",
+  "Your public name, {name}, will appear in the public log if it is approved.": "Lalabas sa public log ang pampublikong pangalan mo, {name}, kapag na-approve ito.",
+  "Project DIME export (ZIP, up to 10 MB)": "Project DIME export (ZIP, hanggang 10 MB)",
+  "Upload and preview": "I-upload at i-preview",
+  "Your uploads": "Mga upload mo",
+  "All uploads": "Lahat ng upload",
+  "No uploads yet.": "Wala pang upload.",
+  "Who uploaded project data, who approved it, and what it changed.": "Kung sino ang nag-upload ng project data, sino ang nag-approve, at ano ang binago nito.",
+  "Waiting for review": "Naghihintay ng review",
+  "Approved and applied": "Na-approve at nailapat na",
+  "Not approved, so nothing changed": "Hindi na-approve, kaya walang nabago",
+  "Approved, then undone": "Na-approve, pero binawi",
+  "Export of {date}": "Export noong {date}",
+  "Added: {n}": "Idinagdag: {n}",
+  "Changed: {n}": "Binago: {n}",
+  "Locations moved: {n}": "Lumipat ang location: {n}",
+  "To check: {n}": "Dapat i-check: {n}",
+  "Already here, the same: {n}": "Narito na at walang pinagkaiba: {n}",
+  "Here but not in this export, and kept: {n}": "Narito pero wala sa export na ito, at hindi buburahin: {n}",
+  "Name removed": "Inalis ang pangalan",
+  "{name} ({provider} username)": "{name} (username sa {provider})",
+  "{name} (chosen name, {provider} account)": "{name} (piniling pangalan, {provider} account)",
+  "Status": "Status",
+  "Uploaded by": "Nag-upload",
+  "Uploaded on": "Petsa ng upload",
+  "Reviewed by": "Nag-review",
+  "Reviewed on": "Petsa ng review",
+  "Undone by": "Nagbawi",
+  "Undone on": "Petsa ng pagbawi",
+  "Reason": "Dahilan",
+  "File SHA-256": "SHA-256 ng file",
+  "Projects affected": "Mga project na apektado",
+  "The same person uploaded and approved this.": "Iisang tao ang nag-upload at nag-approve nito.",
+  "Back to the uploads": "Bumalik sa mga upload",
+  "Back to the public log": "Bumalik sa public log",
+  "Review this upload": "I-review ang upload na ito",
+  "This page cannot show that the file is genuine. Compare it with your own DIME export, above all where a location moved, because locations affect project statuses.": "Hindi kayang patunayan ng page na ito na tunay ang file. Ikumpara ito sa sarili mong DIME export, lalo na kung lumipat ang location, dahil nakakaapekto ang location sa status ng project.",
+  "Approve": "I-approve",
+  "Approve these changes? They will be public at once.": "I-approve ang mga pagbabagong ito? Magiging public agad ang mga ito.",
+  "Reason for rejecting, which the uploader will see": "Dahilan ng pagtanggi, na makikita ng nag-upload",
+  "Reject": "Tanggihan",
+  "Undo this upload": "Bawiin ang upload na ito",
+  "Undo this upload? Changed projects go back to their old details, and added ones are removed unless they have signed photos.": "Bawiin ang upload na ito? Babalik sa dating detalye ang mga binagong project, at aalisin ang mga idinagdag maliban kung may signed photos.",
+  "The upload is approved, and the projects are updated.": "Na-approve ang upload, at updated na ang mga project.",
+  "The upload is rejected. No project changed.": "Tinanggihan ang upload. Walang nabagong project.",
+  "The upload is undone.": "Nabawi na ang upload.",
+  "The upload is undone. {n} added projects stay because they have signed photos.": "Nabawi na ang upload. Mananatili ang {n} idinagdag na project dahil may signed photos ang mga ito.",
+  "New project": "Bagong project",
+  "Changed details: {fields}": "Mga binagong detalye: {fields}",
+  "Details of the new project": "Mga detalye ng bagong project",
+  "The location moved by {distance}.": "Lumipat ang location nang {distance}.",
+  "The location was added or removed.": "Idinagdag o inalis ang location.",
+  "Its earlier location was doubtful. A partial export can hide the reason, so check it.": "Kaduda-duda ang dating location nito. Puwedeng hindi makita ang dahilan sa kulang na export, kaya i-check ito.",
+  "This export is older than the current record.": "Mas luma ang export na ito kaysa sa kasalukuyang record.",
+  "Another project has the same name.": "May ibang project na may ganitong pangalan.",
+  "Another project has the same location.": "May ibang project na nasa ganitong location.",
+  "Compare with: {codes}": "Ikumpara sa: {codes}",
+  "On the map, a dashed line joins each old location to its new one, which has the larger circle.": "Sa mapa, may putol-putol na linya mula sa lumang location papunta sa bago, na may mas malaking bilog.",
+  "Old location of {id}": "Lumang location ng {id}",
+  "New location of {id}": "Bagong location ng {id}",
+  "Name": "Pangalan",
+  "Latitude": "Latitude",
+  "Longitude": "Longitude",
+  "Location note": "Paalala sa location",
+  "District": "Distrito",
+  "Status date": "Petsa ng status",
+  "Contract cost": "Halaga ng contract",
+  "Target start": "Target na simula",
+  "Target end": "Target na pagtatapos",
+  "Actual start": "Aktuwal na simula",
+  "Actual end": "Aktuwal na pagtatapos",
+  "Source": "Source",
+  "Source link": "Link ng source",
+  "A project code has characters that project codes never have.": "May mga character ang isang project code na hindi ginagamit sa project codes.",
+  "The file could not be read. Upload the ZIP as DIME made it.": "Hindi mabasa ang file. I-upload ang ZIP na galing mismo sa DIME.",
+  "The export holds no usable projects.": "Walang magagamit na project sa export.",
+  "Sign in first.": "Mag-sign in muna.",
+  "Only a maintainer can do this.": "Maintainer lang ang puwedeng gumawa nito.",
+  "Choose a public name first. It appears in the public log.": "Pumili muna ng pampublikong pangalan. Lalabas ito sa public log.",
+  "No upload has this number.": "Walang upload na may ganitong numero.",
+  "Another project now uses one of the IDs in this upload, so it cannot be approved.": "Ginagamit na ng ibang project ang isa sa mga ID sa upload na ito, kaya hindi ito maaaprubahan.",
+  "Another project now uses one of the old IDs, so this cannot be undone.": "Ginagamit na ng ibang project ang isa sa mga dating ID, kaya hindi na ito mababawi.",
+  "You have sent many files this hour. Try again later.": "Marami ka nang naipadalang file sa oras na ito. Subukan ulit mamaya.",
+  "Another export is being read. Try again in a minute.": "May ibang export na binabasa. Subukan ulit pagkalipas ng isang minuto.",
+  "Every project in this export is already here, with the same details.": "Narito na ang lahat ng project sa export na ito, at pareho ang mga detalye.",
+  "This same file is already waiting for review or approved.": "Naghihintay na ng review o na-approve na ang file na ito.",
+  "Projects have changed since this preview. Review the new one.": "May mga project na nabago mula noong preview na ito. I-review ang bago.",
+  "This is not the latest preview. Review the new one.": "Hindi ito ang pinakabagong preview. I-review ang bago.",
+  "Some of these projects have changed since, so this cannot be undone.": "Nabago na ang ilan sa mga project na ito, kaya hindi na ito mababawi.",
   "Image file is too large.": "Masyadong malaki ang image file.",
   "Image has too many pixels.": "Masyadong malaki ang sukat ng image (sobra sa pixels).",
   "File is not a readable JPEG, PNG or WebP image.": "Hindi mabasa ang file bilang JPEG, PNG o WebP na image."
@@ -1412,12 +1552,307 @@ function lookUp(code) {
 }
 
 // Accept codes typed in lower case or without hyphens.
+const PROBLEMS = { cancelled: "Sign-in was cancelled.", failed: "Sign-in did not work. Try again." };
+function openAccount() {
+  const problem = PROBLEMS[new URLSearchParams(location.search).get("problem")];
+  run("Loading your account…", () => api("/v1/me"), (me) => showAccount(me, problem));
+}
+function showAccount({ account, sign_in: ways }, problem) {
+  if (!account) {
+    $("profile").replaceChildren(
+      ...problem ? [el("p", { role: "alert" }, t(problem))] : [],
+      ...ways.length
+        ? [el("p", { className: "note" }, t("This server keeps only your account ID and the name you choose. It does not get your password, email or contacts.")),
+          el("div", { className: "actions" }, ...ways.map(({ label, url }) =>
+            button(t("Sign in with {provider}", { provider: label }), () => location.assign(url))))]
+        : [el("p", {}, t("Sign-in is not set up on this server."))],
+    );
+    return;
+  }
+  const send = (path, method, body) => async () => {
+    say("Saving your changes…");
+    try {
+      await api(path, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body()) });
+      if ($("account").hidden) return;
+      history.replaceState(null, "", "/account");
+      await run("Loading your account…", () => api("/v1/me"), showAccount);
+      if (body) say("Your changes are saved.");
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const name = el("input", { id: "public-name", maxLength: 40, autocomplete: "off", value: account.public_name ?? account.username ?? "" });
+  const form = el("form", {}, el("label", { htmlFor: name.id }, t("Public name")),
+    el("div", { className: "row" }, name, el("button", {}, t("Save"))));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (name.value.trim()) send("/v1/me/name", "PUT", () => ({ public_name: name.value }))();
+  });
+  $("profile").replaceChildren(
+    el("p", {}, t("Signed in with {provider}.", { provider: account.provider })),
+    el("p", { className: "note" }, t("Account ID {id}, which only you can see here", { id: account.id })),
+    ...account.is_maintainer ? [el("p", {}, t("You are a maintainer of this server."))] : [],
+    form,
+    el("p", { className: "note" }, t("Everyone will see this name beside project data you upload. It does not have to be your real name.")),
+    ...account.public_name ? [el("p", {}, el("a", { href: "/contribute" }, t("Upload project data")))] : [],
+    el("div", { className: "actions" },
+      ...account.public_name ? [button(t("Remove name"), send("/v1/me/name", "PUT", () => ({ public_name: null })))] : [],
+      button(t("Sign out"), send("/auth/logout", "POST"))),
+  );
+}
+
+/* Contributed project data: uploading, reviewing and the public log. */
+const UPLOAD_STATES = {
+  PENDING: "Waiting for review",
+  APPROVED: "Approved and applied",
+  REJECTED: "Not approved, so nothing changed",
+  UNDONE: "Approved, then undone",
+};
+const FLAGS = {
+  was_doubtful: "Its earlier location was doubtful. A partial export can hide the reason, so check it.",
+  older: "This export is older than the current record.",
+  same_name: "Another project has the same name.",
+  same_pin: "Another project has the same location.",
+};
+const fieldName = (key) => ({
+  name: t("Name"), agency: t("Agency"), latitude: t("Latitude"), longitude: t("Longitude"),
+  location_note: t("Location note"), geofence_m: t("Project area"), region: t("Region"), province: t("Province"),
+  district: t("District"), cities: t("City or town"), infra_types: t("Project type"),
+  source_contract_id: t("Contract ID"), contract_status: t("Contract status"), status_as_of: t("Status date"),
+  contract_cost: t("Contract cost"), target_start: t("Target start"), target_end: t("Target end"),
+  actual_start: t("Actual start"), actual_end: t("Actual end"), source_name: t("Source"), source_url: t("Source link"),
+}[key] ?? key);
+function fieldValue(key, value) {
+  if (value === null || value === "" || value.length === 0) return t("not stated");
+  if (key === "location_note") return t(LOCATION_NOTES[value] ?? value);
+  if (key === "geofence_m") return metres(value);
+  if (key === "contract_cost") return `₱${value.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`;
+  if (/^(status_as_of|target_|actual_)/.test(key)) return day(value);
+  return Array.isArray(value) ? value.join("; ") : String(value);
+}
+const personName = ({ name, provider, name_is_username: checked }) => !name ? t("Name removed")
+  : t(checked ? "{name} ({provider} username)" : "{name} (chosen name, {provider} account)", { name, provider });
+const uploadCounts = (u) => [
+  t("Added: {n}", { n: number(u.added) }), t("Changed: {n}", { n: number(u.changed) }),
+  u.pins_moved && t("Locations moved: {n}", { n: number(u.pins_moved) }),
+  u.flagged && u.state === "PENDING" && t("To check: {n}", { n: number(u.flagged) }),
+].filter(Boolean).join(" · ");
+
+function showData(heading, ...parts) {
+  $("result").hidden = true;
+  $("data-title").textContent = t(heading);
+  setTitle(heading);
+  $("data-body").replaceChildren(...parts);
+}
+
+function uploadList(view, path, open) {
+  const list = el("ul", { className: "records" }, ...view.uploads.map((u) => el("li", {},
+    el("a", { href: open(u) },
+      el("strong", {}, t("Export of {date}", { date: day(u.source_retrieved) })),
+      el("span", { className: "note" }, t(UPLOAD_STATES[u.state])),
+      el("span", { className: "note" }, uploadCounts(u)),
+      el("span", { className: "note" }, `${personName(u.uploaded_by)}, ${time(u.uploaded_at)}`)))));
+  if (!view.uploads.length) return [el("p", {}, t("No uploads yet."))];
+  const more = view.more && button("Show more", () => run("Loading the uploads…", async () => {
+    const { uploads } = await api(`${path}?offset=${view.uploads.length}`);
+    return { ...view, uploads: [...view.uploads, ...uploads], more: uploads.length === UPLOADS_PER_PAGE };
+  }, view.render));
+  return [list, ...more ? [el("div", { className: "actions" }, more)] : []];
+}
+const UPLOADS_PER_PAGE = 20, CHANGES_PER_PAGE = 100; // as the server sends them
+
+function openContribute() {
+  run("Loading the uploads…", async () => {
+    const { account } = await api("/v1/me");
+    const uploads = account ? (await api("/v1/uploads")).uploads : [];
+    return { account, uploads, more: uploads.length === UPLOADS_PER_PAGE, render: showContribute };
+  }, showContribute);
+}
+function showContribute(view) {
+  const { account } = view;
+  if (!account) {
+    return showData("Upload project data", el("p", {}, t("Sign in to upload or review project data.")),
+      el("p", {}, el("a", { href: "/account" }, t("Go to your account"))));
+  }
+  const parts = [el("p", {}, t("Upload the ZIP file that you exported from Project DIME. A maintainer checks it before any project changes."))];
+  if (account.public_name) {
+    const file = el("input", { type: "file", id: "export", accept: ".zip,application/zip", required: true });
+    const submit = el("button", {}, t("Upload and preview"));
+    const form = el("form", { id: "contribute" },
+      el("label", { htmlFor: "export" }, t("Project DIME export (ZIP, up to 10 MB)")), file,
+      el("p", { className: "note" }, t("Your public name, {name}, will appear in the public log if it is approved.", { name: account.public_name })),
+      submit);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const body = new FormData();
+      body.append("export", file.files[0]);
+      submit.disabled = true;
+      say("Checking the export… This can take a few seconds.");
+      try {
+        const { id } = await api("/v1/uploads", { method: "POST", body });
+        if (form.isConnected) go(`/contribute/${id}`);
+      } catch (error) {
+        submit.disabled = false;
+        if (form.isConnected) say(error.message);
+      }
+    });
+    parts.push(form);
+  } else {
+    parts.push(el("p", {}, t("Choose a public name before you upload. Everyone will see it in the public log.")),
+      el("p", {}, el("a", { href: "/account" }, t("Go to your account"))));
+  }
+  showData("Upload project data", ...parts,
+    el("h2", {}, account.is_maintainer ? t("All uploads") : t("Your uploads")),
+    ...uploadList(view, "/v1/uploads", (u) => `/contribute/${u.id}`));
+}
+
+function openLog() {
+  run("Loading the uploads…", async () => {
+    const { uploads } = await api("/v1/upload-log");
+    return { uploads, more: uploads.length === UPLOADS_PER_PAGE, render: showLog };
+  }, showLog);
+}
+function showLog(view) {
+  showData("Changes to project data", el("p", {}, t("Who uploaded project data, who approved it, and what it changed.")),
+    ...uploadList(view, "/v1/upload-log", (u) => `/upload-log/${u.id}`));
+}
+
+// The log and the review page show the same upload, but the log names only the changed fields.
+function openUpload(id, isLog) {
+  const path = `${isLog ? "/v1/upload-log" : "/v1/uploads"}/${encodeURIComponent(id)}`;
+  return run("Loading the uploads…", async () => {
+    const [upload, me] = await Promise.all([api(path), isLog ? null : api("/v1/me")]);
+    return { upload, path, isLog, canReview: Boolean(me?.account?.is_maintainer) };
+  }, showUpload);
+}
+function showUpload(view) {
+  const { upload: u, path, isLog, canReview } = view;
+  const facts = el("dl");
+  const fact = (name, value) => value && facts.append(el("dt", {}, name), el("dd", {}, value));
+  fact(t("Status"), t(UPLOAD_STATES[u.state]));
+  fact(t("Uploaded by"), personName(u.uploaded_by));
+  fact(t("Uploaded on"), time(u.uploaded_at));
+  fact(t("Reviewed by"), u.reviewed_by && personName(u.reviewed_by));
+  fact(t("Reviewed on"), u.reviewed_at && time(u.reviewed_at));
+  fact(t("Reason"), u.review_reason);
+  fact(t("Undone by"), u.undone_by && personName(u.undone_by));
+  fact(t("Undone on"), u.undone_at && time(u.undone_at));
+  fact(t("File SHA-256"), u.file_sha256);
+  const more = u.changes.length < u.added + u.changed && button("Show more", () => run("Loading the uploads…", async () => {
+    const next = await api(`${path}?offset=${u.changes.length}`);
+    // A new preview may have replaced this one, so never mix the two.
+    if (next.revision !== u.revision) return { ...view, upload: await api(path) };
+    return { ...view, upload: { ...u, changes: [...u.changes, ...next.changes] } };
+  }, showUpload));
+  const moved = isLog ? [] : u.changes.filter((c) => c.flags.includes("pin_moved")).map((c) => ({ id: c.contract_id, from: oldRecord(c), to: c.new }));
+  const drawn = moved.some(({ from, to }) => located(from) && located(to));
+  showData(t("Export of {date}", { date: day(u.source_retrieved) }),
+    el("p", {}, el("a", { href: isLog ? "/upload-log" : "/contribute" }, isLog ? t("Back to the public log") : t("Back to the uploads"))),
+    facts,
+    ...u.self_reviewed && u.state !== "REJECTED" ? [el("ul", { className: "checks cautions" },
+      el("li", { className: "caution" }, t("The same person uploaded and approved this.")))] : [],
+    ...canReview ? reviewControls(u) : [],
+    el("h2", {}, t("Projects affected")),
+    el("p", {}, uploadCounts(u)),
+    el("p", { className: "note" }, t("Already here, the same: {n}", { n: number(u.unchanged) })),
+    el("p", { className: "note" }, t("Here but not in this export, and kept: {n}", { n: number(u.not_in_export) })),
+    ...drawn ? [el("p", { className: "note" }, t("On the map, a dashed line joins each old location to its new one, which has the larger circle."))] : [],
+    el("ul", { className: "records changes" }, ...u.changes.map((c) => changeItem(c, isLog))),
+    ...more ? [el("div", { className: "actions" }, more)] : []);
+  drawMoves(moved);
+}
+
+const oldRecord = (change) => ({ ...change.new, ...Object.fromEntries(Object.entries(change.fields).map(([key, [old]]) => [key, old])) });
+function changeItem(c, isLog) {
+  if (isLog) {
+    return el("li", {}, el("a", { href: projectPath(c.contract_id) }, el("strong", {}, c.contract_id),
+      el("span", { className: "note" }, c.added ? t("New project")
+        : t("Changed details: {fields}", { fields: c.fields.map(fieldName).join(", ") }))));
+  }
+  const cautions = [];
+  if (c.flags.includes("pin_moved")) {
+    const from = oldRecord(c);
+    cautions.push(located(from) && located(c.new)
+      ? t("The location moved by {distance}.", { distance: metres(distance(from, c.new)) })
+      : t("The location was added or removed."));
+  }
+  cautions.push(...c.flags.filter((flag) => FLAGS[flag]).map((flag) => t(FLAGS[flag])));
+  if (c.related.length) cautions.push(t("Compare with: {codes}", { codes: c.related.join(", ") }));
+  const facts = el("dl");
+  const rows = c.added ? Object.entries(c.new).filter(([key, value]) => key !== "contract_id" && key !== "source_retrieved" && value !== null && value.length !== 0)
+    : Object.entries(c.fields);
+  for (const [key, value] of rows) {
+    facts.append(el("dt", {}, fieldName(key)), c.added ? el("dd", {}, fieldValue(key, value))
+      : el("dd", {}, el("del", {}, fieldValue(key, value[0])), " → ", el("ins", {}, fieldValue(key, value[1]))));
+  }
+  return el("li", {}, el("strong", {}, c.name),
+    el("span", { className: "note" }, t("Project code {id}", { id: c.contract_id })),
+    ...cautions.length ? [el("ul", { className: "checks cautions" }, ...cautions.map((text) => el("li", { className: "caution" }, text)))] : [],
+    c.added ? el("details", {}, el("summary", {}, t("Details of the new project")), facts) : facts);
+}
+
+function reviewControls(u) {
+  const act = async (action, body, done) => {
+    const { pathname } = location;
+    say("Saving your changes…");
+    let message;
+    try {
+      const answer = await api(`/v1/uploads/${u.id}/${action}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      message = done(answer);
+    } catch (error) {
+      message = error.message; // the page below is loaded again, so it shows a new preview if there is one
+    }
+    if (location.pathname !== pathname) return;
+    await openUpload(u.id, false);
+    say(message);
+    $("data-title").focus();
+  };
+  if (u.state === "APPROVED") {
+    return [el("div", { className: "actions" }, button("Undo this upload", () => {
+      if (confirm(t("Undo this upload? Changed projects go back to their old details, and added ones are removed unless they have signed photos."))) {
+        act("undo", {}, ({ kept }) => kept.length
+          ? t("The upload is undone. {n} added projects stay because they have signed photos.", { n: number(kept.length) })
+          : "The upload is undone.");
+      }
+    }))];
+  }
+  if (u.state !== "PENDING") return [];
+  const reason = el("input", { id: "reason", maxLength: 500, required: true, autocomplete: "off" });
+  const form = el("form", {}, el("label", { htmlFor: "reason" }, t("Reason for rejecting, which the uploader will see")),
+    el("div", { className: "row" }, reason, el("button", { className: "quiet" }, t("Reject"))));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (reason.value.trim()) act("reject", { reason: reason.value }, () => "The upload is rejected. No project changed.");
+  });
+  return [el("h2", {}, t("Review this upload")),
+    el("p", {}, t("This page cannot show that the file is genuine. Compare it with your own DIME export, above all where a location moved, because locations affect project statuses.")),
+    el("div", { className: "actions" }, button(t("Approve"), () => {
+      if (confirm(t("Approve these changes? They will be public at once."))) {
+        act("approve", { revision: u.revision }, () => "The upload is approved, and the projects are updated.");
+      }
+    }, "")), form];
+}
+
+function drawMoves(moves) {
+  const both = moves.filter(({ from, to }) => located(from) && located(to));
+  if (!clearMap(both.length > 0)) return;
+  for (const { id, from, to } of both) {
+    const [a, b] = [from, to].map((p) => [p.latitude, p.longitude]);
+    L.polyline([a, b], { className: "between", weight: 2, dashArray: "6 6" }).addTo(layers);
+    L.circleMarker(a, { radius: 5, className: "record-area", weight: 2, fillOpacity: .3 }).bindTooltip(document.createTextNode(t("Old location of {id}", { id }))).addTo(layers);
+    L.circleMarker(b, { radius: 9, className: "photo-area", weight: 3, fillOpacity: .3 }).bindTooltip(document.createTextNode(t("New location of {id}", { id }))).addTo(layers);
+  }
+  fitMap(16);
+}
+
 function tidyCode(text) {
   const plain = text.toUpperCase().replace(/[^0-9A-Z]/g, "");
   return /^VT.{6}$/.test(plain) ? `VT-${plain.slice(2, 6)}-${plain.slice(6)}` : text.trim().toUpperCase();
 }
 
-// Shows one of "check", "projects" or "project", and drops whatever the last one was loading.
+// Shows one of "check", "projects", "project", "account" or "data", and drops whatever the last one was loading.
 function setView(view) {
   if (map && !$("projects").hidden) {
     left = { query: String(filterParams()), area, center: map.getCenter(), zoom: map.getZoom() };
@@ -1432,17 +1867,22 @@ function setView(view) {
   clearTimeout(typing);
   $("check").hidden = view !== "check";
   $("projects").hidden = view !== "projects";
+  $("account").hidden = view !== "account";
+  $("profile").replaceChildren();
+  $("data").hidden = view !== "data";
+  $("data-body").replaceChildren();
+  $("data-title").textContent = "";
   $("found").hidden = true;
   $("result").hidden = true;
   say("");
   $("code").value = "";
-  document.body.classList.toggle("browsing", view !== "check");
+  document.body.classList.toggle("browsing", view.startsWith("project"));
   document.body.classList.toggle("finding", view === "projects");
   setSheet(false);
   setFilterPanel(false);
-  setTitle(view === "check" ? "" : "Find a project");
+  setTitle({ check: "", account: "Your account", data: "Project data" }[view] ?? "Find a project");
   for (const link of document.querySelectorAll("[data-nav]")) {
-    if ((link.dataset.nav === "check") === (view === "check")) link.setAttribute("aria-current", "page");
+    if (view.startsWith(link.dataset.nav === "check" ? "check" : "project")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
@@ -1465,6 +1905,18 @@ function openFromUrl() {
     area = back?.area ?? null;
     if (back) quietly(() => map.setView(back.center, back.zoom, { animate: false }));
     return search({ fit: !back });
+  }
+  const [, page, number] = location.pathname.match(/^\/(contribute|upload-log)(?:\/([^/]+))?\/?$/) ?? [];
+  if (page) {
+    setView("data");
+    drawMap(null);
+    if (number) return openUpload(decode(number), page === "upload-log");
+    return page === "contribute" ? openContribute() : openLog();
+  }
+  if (location.pathname === "/account") {
+    setView("account");
+    drawMap(null);
+    return openAccount();
   }
   setView("check");
   if (id) return lookUp(tidyCode(decode(id)));
@@ -1530,7 +1982,7 @@ $("search").addEventListener("submit", (event) => {
 $("near").addEventListener("click", findNear);
 addEventListener("paste", (event) => {
   const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
-  if (!file) return;
+  if (!file || !$("data").hidden) return;
   event.preventDefault();
   checkPhoto(file);
 });
@@ -1551,6 +2003,10 @@ addEventListener("dragleave", (event) => { if (!event.relatedTarget) $("drop").c
 addEventListener("drop", (event) => {
   event.preventDefault();
   $("drop").classList.remove("over");
+  if (!$("data").hidden) {
+    if ($("export") && event.dataTransfer.files[0]) $("export").files = event.dataTransfer.files;
+    return;
+  }
   if (event.dataTransfer.files[0]) checkPhoto(event.dataTransfer.files[0]);
 });
 addEventListener("popstate", openFromUrl);

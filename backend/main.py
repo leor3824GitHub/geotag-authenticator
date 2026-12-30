@@ -11,7 +11,9 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
+import signin
 import store
+import uploads
 from attestation import Attestor, create_attestor
 from config import Settings
 from errors import api_error
@@ -75,7 +77,8 @@ def resolve_project(conn: Connection, either_id: str) -> str:
     return codes[0]
 
 
-def create_app(settings: Settings | None = None, attestor: Attestor | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, attestor: Attestor | None = None,
+               fetch: signin.Fetch = signin.fetch_json) -> FastAPI:
     settings = settings or Settings.from_env()
     attestor = attestor or create_attestor(settings.attestation_mode)
     pool = ConnectionPool(settings.database_url, open=False, kwargs={"row_factory": dict_row})
@@ -91,6 +94,8 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
             pool.close()
 
     app = FastAPI(title="GeoTag Authenticator", description=DISCLAIMER, version="0.1.0", lifespan=lifespan)
+    app.include_router(signin.create_router(settings, pool, fetch))
+    app.include_router(uploads.create_router(settings, pool))
 
     def read_image(upload: UploadFile) -> tuple[str, str | None]:
         return hash_image(upload.file.read(settings.max_image_bytes + 1), settings)
@@ -109,6 +114,11 @@ def create_app(settings: Settings | None = None, attestor: Attestor | None = Non
     @app.get("/projects", include_in_schema=False)
     @app.get("/projects/{contract_id}", include_in_schema=False)
     @app.get("/v/{verification_code}", include_in_schema=False)
+    @app.get("/account", include_in_schema=False)
+    @app.get("/contribute", include_in_schema=False)
+    @app.get("/contribute/{upload_id}", include_in_schema=False)
+    @app.get("/upload-log", include_in_schema=False)
+    @app.get("/upload-log/{upload_id}", include_in_schema=False)
     def web_page():
         return FileResponse(WEB_PAGE, headers={"Cache-Control": "no-cache"})
 

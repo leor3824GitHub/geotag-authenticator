@@ -128,3 +128,149 @@ test.describe('in Filipino on a very small phone', () => {
     }
   });
 });
+
+test.describe('the account page', () => {
+  const ways = [{ label: 'GitHub', url: 'http://localhost:8031/auth/github/login' }];
+  const answer = (page: Page, account: object | null, sign_in: object[] = ways) =>
+    page.route('**/v1/me', (route) => route.fulfill({ json: { sign_in, account } }));
+
+  test('offers sign-in, and says when it did not work', async ({ page }) => {
+    await answer(page, null);
+    await page.goto('/account?problem=cancelled');
+    await expect(page.getByRole('alert')).toHaveText('Sign-in was cancelled.');
+    await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
+    await page.locator('#lang').click();
+    await expect(page.getByRole('button', { name: 'Mag-sign in gamit ang GitHub' })).toBeVisible();
+  });
+
+  test('says when sign-in is not set up', async ({ page }) => {
+    await answer(page, null, []);
+    await page.goto('/account');
+    await expect(page.getByText('Sign-in is not set up on this server.')).toBeVisible();
+  });
+
+  test('saves the public name, starting from the username', async ({ page }) => {
+    await answer(page, { id: 'github:1', provider: 'GitHub', username: 'synthetic-user', public_name: null, is_maintainer: false });
+    let sent;
+    await page.route('**/v1/me/name', (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/account');
+    await expect(page.getByLabel('Public name')).toHaveValue('synthetic-user');
+    await page.getByLabel('Public name').fill('Other name');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#busy')).toHaveText('Your changes are saved.');
+    expect(sent).toEqual({ public_name: 'Other name' });
+  });
+});
+
+test.describe('contributed project data', () => {
+  const person = { name: 'Helper', provider: 'GitHub', name_is_username: true };
+  const record = { contract_id: 'UP-1', name: 'Synthetic new name', latitude: 14.6, longitude: 120.8, location_note: null };
+  const upload = {
+    id: 7, state: 'PENDING', revision: 3, uploaded_at: '2026-01-02T03:00:00Z', source_retrieved: '2026-01-01',
+    file_sha256: 'ab'.repeat(32), added: 1, changed: 1, pins_moved: 1, flagged: 2, unchanged: 5, not_in_export: 2,
+    reviewed_at: null, review_reason: null, undone_at: null, uploaded_by: person, reviewed_by: null, undone_by: null,
+    self_reviewed: false,
+    changes: [
+      { contract_id: 'UP-1', name: record.name, added: false, flags: ['pin_moved'], related: [], new: record,
+        fields: { name: ['Synthetic old name', record.name], latitude: [14.5, 14.6] } },
+      { contract_id: 'UP-2', name: 'Synthetic other', added: true, flags: ['same_name'], related: ['UP-9'],
+        new: { ...record, contract_id: 'UP-2', name: 'Synthetic other', cities: ['SAMPLE TOWN'] }, fields: {} },
+    ],
+  };
+  const signIn = (page: Page, is_maintainer: boolean, public_name: string | null = 'Helper') =>
+    page.route('**/v1/me', (route) => route.fulfill({
+      json: { sign_in: [], account: { id: 'github:1', provider: 'GitHub', username: 'helper', public_name, is_maintainer } },
+    }));
+
+  test('asks visitors to sign in, and people without a name to choose one', async ({ page }) => {
+    await page.goto('/contribute');
+    await expect(page.getByText('Sign in to upload or review project data.')).toBeVisible();
+    await signIn(page, false, null);
+    await page.route('**/v1/uploads', (route) => route.fulfill({ json: { uploads: [] } }));
+    await page.reload();
+    await expect(page.getByText('Choose a public name before you upload.')).toBeVisible();
+    await expect(page.locator('#export')).toHaveCount(0);
+  });
+
+  test('uploads a file and opens its preview, without review buttons', async ({ page }) => {
+    await signIn(page, false);
+    let refuse = true;
+    await page.route('**/v1/uploads', (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { uploads: [] } });
+      if (refuse) return route.fulfill({ status: 422, json: { detail: { code: 'export_invalid', message: 'The export holds no usable projects.' } } });
+      return route.fulfill({ status: 201, json: upload });
+    });
+    await page.route('**/v1/uploads/7', (route) => route.fulfill({ json: upload }));
+    await page.goto('/contribute');
+    await page.setInputFiles('#export', { name: 'export.zip', mimeType: 'application/zip', buffer: Buffer.from('synthetic') });
+    await page.getByRole('button', { name: 'Upload and preview' }).click();
+    await expect(page.locator('#busy')).toHaveText('The export holds no usable projects.');
+    refuse = false;
+    await page.getByRole('button', { name: 'Upload and preview' }).click();
+    await expect(page).toHaveURL(/\/contribute\/7$/);
+    await expect(page.locator('.changes del').first()).toHaveText('Synthetic old name');
+    await expect(page.locator('.changes ins').first()).toHaveText('Synthetic new name');
+    await expect(page.getByText('The location moved by 11.1 km.')).toBeVisible();
+    await expect(page.getByText('Compare with: UP-9')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  });
+
+  test('a maintainer approves the preview they saw', async ({ page }) => {
+    await signIn(page, true);
+    let shown: object = upload;
+    let sent;
+    await page.route('**/v1/uploads/7', (route) => route.fulfill({ json: shown }));
+    await page.route('**/v1/uploads/7/approve', (route) => {
+      sent = route.request().postDataJSON();
+      shown = { ...upload, state: 'APPROVED', reviewed_by: person, reviewed_at: upload.uploaded_at, self_reviewed: true };
+      return route.fulfill({ json: shown });
+    });
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.goto('/contribute/7');
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.locator('#busy')).toHaveText('The upload is approved, and the projects are updated.');
+    expect(sent).toEqual({ revision: 3 });
+    await expect(page.getByText('The same person uploaded and approved this.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo this upload' })).toBeVisible();
+  });
+
+  test('an outdated preview is replaced and says so', async ({ page }) => {
+    await signIn(page, true);
+    await page.route('**/v1/uploads/7', (route) => route.fulfill({ json: upload }));
+    await page.route('**/v1/uploads/7/approve', (route) => route.fulfill({
+      status: 409, json: { detail: { code: 'preview_outdated', message: 'This is not the latest preview. Review the new one.' } },
+    }));
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.goto('/contribute/7');
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.locator('#busy')).toHaveText('This is not the latest preview. Review the new one.');
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  });
+
+  test('everyone can open the log, from any page, and in Filipino it fits a small phone', async ({ page }) => {
+    const done = { ...upload, state: 'APPROVED', reviewed_by: person, reviewed_at: upload.uploaded_at };
+    await page.route('**/v1/upload-log', (route) => route.fulfill({ json: { uploads: [done] } }));
+    await page.route('**/v1/upload-log/7', (route) => route.fulfill({
+      json: { ...done, changes: [{ contract_id: 'UP-1', added: false, fields: ['latitude', 'name'] }, { contract_id: 'UP-2', added: true, fields: [] }] },
+    }));
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Changes to project data' }).click();
+    await page.getByRole('link', { name: /Export of/ }).click();
+    await expect(page.getByText('Changed details: Latitude, Name')).toBeVisible();
+    await expect(page.getByText('Helper (GitHub username)').first()).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.locator('#lang').click();
+    await expect(page.getByText('Mga binagong detalye: Latitude, Pangalan')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
+  test('the review page can be read', async ({ page }) => {
+    await signIn(page, true);
+    await page.route('**/v1/uploads/7', (route) => route.fulfill({ json: upload }));
+    await page.goto('/contribute/7');
+    await expect(page.getByRole('heading', { name: 'Review this upload' })).toBeVisible();
+  });
+});

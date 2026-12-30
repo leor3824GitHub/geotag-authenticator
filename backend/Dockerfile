@@ -18,6 +18,7 @@ CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
 FROM base AS runtime
 COPY backend/*.py backend/seed_projects.sample.json ./
 COPY backend/db ./db
+COPY backend/tools ./tools
 COPY web /app/web
 USER app
 CMD ["uvicorn", "--factory", "main:create_app", "--host", "0.0.0.0", "--port", "8000"]
