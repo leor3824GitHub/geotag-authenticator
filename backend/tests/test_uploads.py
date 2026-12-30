@@ -215,6 +215,16 @@ def test_limits_per_person(helper, boss, db, monkeypatch):
     sent(helper, one("UP-5"))
 
 
+def test_refused_files_count_toward_the_hourly_limit(helper, boss, monkeypatch):
+    monkeypatch.setattr(uploads, "MAX_TRIES_PER_HOUR", 2)
+    for _ in range(2):
+        assert code_of(send(helper, b"not a ZIP")) == (422, "export_invalid")
+    assert code_of(send(helper, one())) == (429, "too_many_tries")
+    sent(boss, one("UP-2"))  # another person's limit
+    monkeypatch.setattr(uploads, "HOUR_S", 0)  # as if the hour had passed
+    sent(helper, one())
+
+
 # Review
 
 def test_reject_keeps_projects_and_gives_the_reason(helper, boss):
@@ -327,10 +337,11 @@ def test_the_log_names_people_projects_and_fields_only(helper, boss, make_browse
 # Files that are refused
 
 def test_a_repeated_file(helper, boss, join):
-    number = sent(helper, one())
-    assert code_of(send(join(303, "Other"), one())) == (409, "export_repeated")
+    data = one()  # built once, because a ZIP holds the time it was made
+    number = sent(helper, data)
+    assert code_of(send(join(303, "Other"), data)) == (409, "export_repeated")
     act(boss, number, "reject")
-    sent(helper, one())
+    sent(helper, data)
 
 
 BIG_TITLE = MAIN_HEADER + project("UP-1", "x" * 100_000) * 500  # 50 MB, and small once packed

@@ -1,6 +1,6 @@
 # Plan: contributing Project DIME data through the web page
 
-Status: all five steps are built. Not yet tried with real GitHub or Google accounts. The hourly limit on sent files has no test yet.
+Status: all five steps are built. Not yet tried with real GitHub or Google accounts.
 
 ## Goal
 

@@ -30,6 +30,7 @@ MAX_ROWS = 30_000  # in each table
 MAX_PENDING = 3  # for each person
 MAX_PER_DAY = 10
 MAX_TRIES_PER_HOUR = 20  # for each person, including files that are refused
+HOUR_S = 3600
 KEEP_REJECTED_DAYS = 30
 
 log = logging.getLogger("uvicorn.error")
@@ -139,7 +140,7 @@ def create_router(settings: Settings, pool: ConnectionPool) -> APIRouter:
         now = time.monotonic()
         with counting:
             for person_id, times in list(tries.items()):
-                tries[person_id] = [t for t in times if now - t < 3600]
+                tries[person_id] = [t for t in times if now - t < HOUR_S]
                 if not tries[person_id]:
                     del tries[person_id]
             recent = tries.setdefault(account_id, [])
