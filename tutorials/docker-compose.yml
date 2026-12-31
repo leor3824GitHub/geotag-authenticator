@@ -1,0 +1,14 @@
+# Used with ../docker-compose.yml and the project name geotag-tutorial, so videos get their own empty database.
+services:
+  api:
+    environment:
+      PUBLIC_BASE_URL: http://localhost:8032
+      # Empty, so that the developer's .env cannot show on camera.
+      # Placeholders, so that the sign-in button shows. No video presses it; accounts.ts signs in instead.
+      GITHUB_CLIENT_ID: "sample"
+      GITHUB_CLIENT_SECRET: "sample"
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      MAINTAINERS: "github:101"
+    ports: !override
+      - "127.0.0.1:8032:8000"

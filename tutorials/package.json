@@ -1,0 +1,16 @@
+{
+  "name": "geotag-tutorials",
+  "private": true,
+  "description": "Narrated GeoTag Authenticator videos, recorded with Playwright + edge-tts + ffmpeg.",
+  "scripts": {
+    "dry-run": "playwright test --project=dry-run",
+    "record": "playwright test --project=record",
+    "build:android": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON lib/build-android.ts",
+    "phone:record": "playwright test --project=phone-record"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}
