@@ -6,6 +6,7 @@ import { expect, test } from '../lib/tutorial';
 test('Understanding results and cautions', async ({ page, speak, narrator, ui }) => {
   const headline = page.locator('#headline');
   const open = async (code: string) => {
+    await page.locator('#code').fill(''); // it still holds the last code
     await ui.type(page.locator('#code'), code);
     const answered = page.waitForResponse(`**/v1/verify/${code}`);
     await ui.click(page.locator('#lookup button'));
@@ -43,6 +44,8 @@ test('Understanding results and cautions', async ({ page, speak, narrator, ui })
   await speak('This one closely resembles a photo that was submitted before. It may be a reused photo, or a new shot of the same view. Compare the two.');
 
   narrator.chapter('No match');
+  await ui.click(page.locator('a[data-nav="check"]'));
+  await expect(page.locator('#guide')).toBeVisible();
   await ui.drop(page.locator('#drop'), page.locator('#file'), photo('not-submitted'));
   await expect(headline).toHaveText('No matching signed photo');
   await ui.point(headline, { holdMs: 2000 });

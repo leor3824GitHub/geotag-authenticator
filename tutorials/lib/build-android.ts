@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { dataDir, root, SERVER } from './server';
+import { dataDir, root, SERVER } from './server.ts';
 
 const mobile = path.join(root, 'mobile');
 const properties = path.join(mobile, 'android', 'local.properties');
@@ -11,7 +11,7 @@ const sdk = existsSync(properties)
   : undefined;
 const flutter = sdk ? `"${path.join(sdk, 'bin', 'flutter')}"` : 'flutter';
 execFileSync(
-  `${flutter} build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=${SERVER} --android-project-arg=appIdSuffix=.uitest`,
+  `${flutter} build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=${SERVER} --dart-define=HIDE_DEBUG_BANNER=true --android-project-arg=appIdSuffix=.uitest`,
   { cwd: mobile, stdio: 'inherit', shell: true },
 );
 mkdirSync(dataDir, { recursive: true });

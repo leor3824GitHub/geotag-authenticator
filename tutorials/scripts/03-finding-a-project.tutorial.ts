@@ -38,7 +38,7 @@ test('How to find a project', async ({ page, speak, narrator, ui }) => {
   narrator.chapter('Near me');
   await speak('Near me sorts the list by distance. Your location is rounded to about one kilometer before it is sent.', { wait: false });
   await ui.click(page.locator('#near'));
-  await narrator.pause(3000);
+  await narrator.pause(5000);
 
   narrator.chapter('The project page');
   await openList();

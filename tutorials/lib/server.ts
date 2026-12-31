@@ -4,7 +4,8 @@ import path from 'node:path';
 
 export const PORT = 8032;
 export const SERVER = `http://localhost:${PORT}`;
-export const root = path.resolve(__dirname, '..', '..');
+// The npm scripts run in tutorials/. This file is loaded both by Playwright and by plain node.
+export const root = path.resolve(process.cwd(), '..');
 export const dataDir = path.join(root, 'tutorials', '.data');
 
 /** Docker Compose for the videos' own server, apart from the development and test databases. */

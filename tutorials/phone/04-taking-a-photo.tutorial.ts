@@ -16,6 +16,7 @@ const root = path.resolve(__dirname, '..');
 const voice = { name: process.env.NARRATOR_VOICE || 'en-US-AndrewMultilingualNeural', rate: '+0%', pitch: '+0Hz' };
 
 tutorial('How to take a signed photo', async ({ tutorialMode }) => {
+  tutorial.setTimeout(30 * 60_000);
   const recording = tutorialMode === 'record';
   const phone = await Phone.connect();
   const cues: Cue[] = [];
@@ -24,6 +25,12 @@ tutorial('How to take a signed photo', async ({ tutorialMode }) => {
   let busyUntil = 0;
   let restore: (() => Promise<void>) | undefined;
   const clock = () => recorder?.clockMs ?? 0;
+  const taps: number[] = [];
+  const shell = phone.shell.bind(phone);
+  phone.shell = command => {
+    if (recorder && command.startsWith('input ')) taps.push(clock());
+    return shell(command);
+  };
   const speak = async (line: string, { wait = true } = {}) => {
     const clip = await synthesize(line, voice, path.join(root, '.tts-cache'), { refreshTimings: !recording });
     if (!recording) return console.log(`  [say ${(clip.durationMs / 1000).toFixed(1)}s] ${line}`);
@@ -41,12 +48,18 @@ tutorial('How to take a signed photo', async ({ tutorialMode }) => {
     await phone.stayAt(14.4319, 120.8878); // SAMPLE-0001
     // The app is in front before the recording starts, so the home screen is never filmed.
     await phone.open('CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION');
-    await phone.see(/nearest first/, { timeout: 60_000 });
+    await phone.see(/^23 projects/, { timeout: 60_000 });
+    // Light, like the web videos.
+    await phone.tap('Appearance');
+    await phone.tap('Light');
     if (recording) recorder = await PhoneRecorder.start(phone, screen);
 
     chapter('Nearby projects');
     await speak('In this video, we will take a signed photo with the Android app. The app opens on Nearby, a map and a list of projects.');
-    await speak('With your permission to use location, the list shows the nearest projects first. The projects in this video are made up samples.');
+    await speak('The projects in this video are made up samples. Tap Use my location to see the nearest ones first.', { wait: false });
+    if (!(await phone.controls()).some(c => c.label.includes('nearest first'))) await phone.tap('Use my location');
+    await phone.see(/nearest first/);
+    await speak('Your location is rounded to about one kilometer before it is used to find projects.');
 
     chapter('Choosing a project');
     await speak('Open the Camera.', { wait: false });
@@ -87,7 +100,7 @@ tutorial('How to take a signed photo', async ({ tutorialMode }) => {
     recorder = undefined;
     await compose({
       screen, base: path.join(root, 'output', '04-taking-a-photo'), title: 'How to take a signed photo',
-      chapters, cues, lengthMs,
+      chapters, cues, taps, lengthMs,
     });
   } finally {
     await recorder?.stop(phone).catch(() => {});

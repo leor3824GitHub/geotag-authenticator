@@ -69,6 +69,8 @@ class CaptureApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: appearance,
     builder: (context, mode, home) => MaterialApp(
+      // The tutorial videos turn off the corner banner of their debug build.
+      debugShowCheckedModeBanner: !const bool.fromEnvironment('HIDE_DEBUG_BANNER'),
       title: 'GeoTag Capture',
       supportedLocales: supportedLanguages,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
